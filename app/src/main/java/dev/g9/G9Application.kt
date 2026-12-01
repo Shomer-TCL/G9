@@ -1,7 +1,6 @@
 package dev.g9
 
 import android.app.Application
-import io.github.ninetailsflip.update.SetupChoices
 import life.furrer.nine.core.KeyHelp
 import life.furrer.nine.core.Nine
 import life.furrer.nine.core.NineApp
@@ -11,9 +10,8 @@ class G9Application : Application() {
     override fun onCreate() {
         super.onCreate()
         Nine.init(g9App)
-        // The font and hint bar chosen in the phone's first-time setup. Updates come through the
-        // phone's Settings → Updates (nine.update.repo in the manifest), not from G9 itself.
-        SetupChoices.adopt(this)
+        // This copy leaves out nine-core's update module (it needs internet), so no setup
+        // choices are adopted from it and updates are installed by hand.
     }
 }
 

@@ -16,12 +16,11 @@ dependencyResolutionManagement {
 
 rootProject.name = "g9"
 
-// The Nine suite's core and the gallery kit shared with TG9, from the nine-core submodule
-// (git clone --recursive, or git submodule update --init).
+// The Nine suite's core and the gallery kit shared with TG9, copied in from nine-core
+// (github.com/NineTailsFlip/nine-core at 4c5b265) so this repo builds on its own. The :update
+// module is left out: this build installs from its own releases and needs no internet access.
 include(":core")
 project(":core").projectDir = file("nine-core/core")
-include(":update")
-project(":update").projectDir = file("nine-core/update")
 include(":kit")
 project(":kit").projectDir = file("nine-core/kit")
 

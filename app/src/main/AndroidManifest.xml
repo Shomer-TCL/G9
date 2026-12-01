@@ -1,7 +1,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Reading photos and videos. Android 14 also lets the user allow only some of them. Moving
-         to the trash, restoring and deleting need no permission: Android asks the user each time. -->
+    <!-- Reading photos and videos. Android 13+ asks per kind; Android 14 also lets the user allow
+         only some of them. Android 10-12 use the older storage permission. On Android 11+ moving
+         to the trash, renaming, moving, rotating and deleting need no write permission: Android
+         asks the user each time. Android 10 has no such prompt, so there G9 asks once for the
+         old write permission (legacy storage) and changes files directly. -->
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
@@ -13,13 +22,8 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.Nine"
         android:allowBackup="false"
-        android:dataExtractionRules="@xml/data_extraction_rules">
-
-        <!-- G9 updates from its GitHub releases through the phone's Settings → Updates
-             (nine-core's NineUpdates), not by itself. -->
-        <meta-data
-            android:name="nine.update.repo"
-            android:value="NineTailsFlip/g9" />
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:requestLegacyExternalStorage="true">
 
         <!-- The launcher entry: every photo and video, newest first. Also the phone's "gallery"
              for apps that ask Android to open one. -->

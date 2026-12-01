@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    kotlin("android")
 }
 
 val keystoreProperties = Properties()
@@ -12,17 +11,17 @@ if (hasKeystore) keystorePropertiesFile.inputStream().use { keystoreProperties.l
 
 // G9 — the phone's photos and videos on 9 keys, in the Nine suite's look. Shares its MediaStore
 // reading, list rows and zoomable picture with TG9's "send photo or video" screen through :kit
-// (nine-core/kit, a git submodule).
+// (nine-core/kit, copied into this repo).
 android {
     namespace = "dev.g9"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "io.github.ninetailsflip.g9"
-        minSdk = 34
+        minSdk = 29
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.1.4"
+        versionCode = 5
+        versionName = "0.1.4-shomer1"
     }
 
     if (hasKeystore) {
@@ -53,9 +52,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
 
     dependenciesInfo {
         includeInApk = false
@@ -75,7 +71,10 @@ android {
 
 dependencies {
     implementation(project(":core"))
-    implementation(project(":update"))
     implementation(project(":kit"))
     testImplementation("junit:junit:4.13.2")
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }

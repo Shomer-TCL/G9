@@ -9,13 +9,43 @@ import android.net.Uri
 import android.provider.MediaStore
 import android.util.Log
 
-/** What G9 does to photos and videos besides showing them. Deleting goes through Android's own
- *  confirmation every time (MediaStore's trash and delete requests): G9 holds no write access, so
- *  nothing can disappear by a stray key press. */
+/** What G9 does to photos and videos besides showing them. On Android 11+ deleting and changing
+ *  go through Android's own confirmation every time (MediaStore's trash, delete and write
+ *  requests). Android 10 has none of those: there G9 asks its own "sure?" first. */
 object Actions {
     const val REQUEST_TRASH = 501
     const val REQUEST_RESTORE = 502
     const val REQUEST_DELETE = 503
+    const val REQUEST_WRITE = 504
+
+    /** Android 10 keeps no trash: there G9 deletes for good, after its own confirm. */
+    val HAS_TRASH get() = dev.g9.kit.GalleryStore.HAS_TRASH
+
+    private var pendingWrite: (() -> Unit)? = null
+
+    /** Gets the user's yes to change [uris] (Android 11+: Android's own "allow G9 to modify"
+     *  prompt), then runs [onYes]. On Android 10 G9 already holds write access and runs it at
+     *  once. The activity passes its results on through [onWriteResult]. If Android recreates
+     *  the activity while the prompt is up, the change is dropped and has to be chosen again. */
+    fun requestWrite(activity: Activity, uris: List<Uri>, onYes: () -> Unit): Boolean {
+        if (!HAS_TRASH) {
+            onYes()
+            return true
+        }
+        pendingWrite = onYes
+        return launch(activity, REQUEST_WRITE) {
+            MediaStore.createWriteRequest(activity.contentResolver, uris).intentSender
+        }.also { if (!it) pendingWrite = null }
+    }
+
+    /** @return true if [requestCode] was a write request (whatever the answer). */
+    fun onWriteResult(requestCode: Int, resultCode: Int): Boolean {
+        if (requestCode != REQUEST_WRITE) return false
+        val run = pendingWrite
+        pendingWrite = null
+        if (resultCode == Activity.RESULT_OK) run?.invoke()
+        return true
+    }
 
     /** Hands [uris] to another app (a messenger, Bluetooth, email) through the share sheet.
      *  @return false if nothing on the phone takes them. */

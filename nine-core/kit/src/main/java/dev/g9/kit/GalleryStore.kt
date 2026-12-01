@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.util.Log
@@ -27,20 +28,40 @@ object GalleryStore {
     /** Where any change to photos and videos is announced, for a [life.furrer.nine.core.util.ProviderWatcher]. */
     val CHANGES: Uri = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
 
-    /** Android 14 lets the user grant all photos and videos or only some; either is enough to
-     *  list what we may read. */
-    val PERMISSIONS = arrayOf(
-        Manifest.permission.READ_MEDIA_IMAGES,
-        Manifest.permission.READ_MEDIA_VIDEO,
-        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
-    )
+    /** What to ask for on this phone. Android 10-12: the one storage permission (plus, on
+     *  Android 10 only, writing, which changing files needs there). Android 13: photos and
+     *  videos. Android 14+: also "only some", either being enough to list what we may read. */
+    val PERMISSIONS: Array<String> = when {
+        Build.VERSION.SDK_INT >= 34 -> arrayOf(
+            Manifest.permission.READ_MEDIA_IMAGES,
+            Manifest.permission.READ_MEDIA_VIDEO,
+            Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+        )
+        Build.VERSION.SDK_INT >= 33 -> arrayOf(
+            Manifest.permission.READ_MEDIA_IMAGES,
+            Manifest.permission.READ_MEDIA_VIDEO,
+        )
+        Build.VERSION.SDK_INT >= 30 -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        else -> arrayOf(
+            Manifest.permission.READ_EXTERNAL_STORAGE,
+            Manifest.permission.WRITE_EXTERNAL_STORAGE,
+        )
+    }
 
-    fun hasAccess(context: Context): Boolean =
+    /** Android 11+ keeps deleted photos in a trash for 30 days; Android 10 has none. */
+    val HAS_TRASH: Boolean get() = Build.VERSION.SDK_INT >= 30
+
+    fun hasAccess(context: Context): Boolean = if (Build.VERSION.SDK_INT < 33) {
+        context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+    } else {
         PERMISSIONS.any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+    }
 
-    /** Only some photos allowed (Android 14's "Select photos"): screens offer to change the choice. */
+    /** Only some photos allowed (Android 14's "Select photos"): screens offer to change the choice.
+     *  Never on Android 13 and older, which have no such choice. */
     fun hasPartialAccess(context: Context): Boolean =
-        context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED
+        Build.VERSION.SDK_INT >= 34 &&
+            context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED
 
     fun contentUri(item: GalleryItem): Uri = ContentUris.withAppendedId(
         if (item.isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
@@ -50,6 +71,7 @@ object GalleryStore {
     /** Newest first. [bucketId] narrows it to one folder; [trashed] lists the trash instead. */
     @Suppress("DEPRECATION") // DATA: still the readable path on Android 14, used only when it is.
     fun load(context: Context, bucketId: Long? = null, trashed: Boolean = false, limit: Int = RECENT_LIMIT): List<GalleryItem> {
+        if (trashed && !HAS_TRASH) return emptyList()
         val projection = arrayOf(
             MediaStore.Files.FileColumns._ID,
             MediaStore.Files.FileColumns.MEDIA_TYPE,
@@ -64,8 +86,7 @@ object GalleryStore {
             MediaStore.MediaColumns.DATA,
             MediaStore.MediaColumns.MIME_TYPE,
             MediaStore.MediaColumns.DISPLAY_NAME,
-            MediaStore.MediaColumns.DATE_EXPIRES,
-        )
+        ) + (if (HAS_TRASH) arrayOf(MediaStore.MediaColumns.DATE_EXPIRES) else emptyArray())
         val image = MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE
         val video = MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
         val selection = StringBuilder("${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?)")
@@ -84,10 +105,22 @@ object GalleryStore {
         }
         val items = ArrayList<GalleryItem>()
         try {
-            context.contentResolver.query(CHANGES, projection, args, null)?.use { c ->
+            val cursor = if (Build.VERSION.SDK_INT >= 30) {
+                context.contentResolver.query(CHANGES, projection, args, null)
+            } else {
+                // Android 10's provider takes the older form: limit as a URI parameter, sort as SQL.
+                context.contentResolver.query(
+                    CHANGES.buildUpon().appendQueryParameter("limit", limit.toString()).build(),
+                    projection,
+                    selection.toString(),
+                    selectionArgs.toTypedArray(),
+                    "${MediaStore.MediaColumns.DATE_ADDED} DESC",
+                )
+            }
+            cursor?.use { c ->
                 val col = projection.associateWith { c.getColumnIndexOrThrow(it) }
                 fun idx(name: String) = col.getValue(name)
-                while (c.moveToNext()) {
+                while (items.size < limit && c.moveToNext()) {
                     val isVideo = c.getInt(idx(MediaStore.Files.FileColumns.MEDIA_TYPE)) == video
                     val sideways = c.getInt(idx(MediaStore.MediaColumns.ORIENTATION)).let { it == 90 || it == 270 }
                     val w = c.getInt(idx(MediaStore.MediaColumns.WIDTH))
@@ -105,7 +138,7 @@ object GalleryStore {
                         path = c.getString(idx(MediaStore.MediaColumns.DATA)),
                         mimeType = c.getString(idx(MediaStore.MediaColumns.MIME_TYPE)) ?: if (isVideo) "video/mp4" else "image/jpeg",
                         displayName = c.getString(idx(MediaStore.MediaColumns.DISPLAY_NAME)).orEmpty(),
-                        expiresAtMs = c.getLong(idx(MediaStore.MediaColumns.DATE_EXPIRES)) * 1000L,
+                        expiresAtMs = if (HAS_TRASH) c.getLong(idx(MediaStore.MediaColumns.DATE_EXPIRES)) * 1000L else 0L,
                     )
                 }
             }

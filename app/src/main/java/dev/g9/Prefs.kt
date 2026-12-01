@@ -13,4 +13,15 @@ object Prefs {
     fun setAutoplay(context: Context, value: Boolean) {
         NinePrefs.of(context).edit().putBoolean(KEY_AUTOPLAY, value).apply()
     }
+
+    private const val KEY_SLIDESHOW = "slideshow_seconds"
+    val SLIDESHOW_CHOICES = listOf(3, 5, 10)
+
+    /** Seconds each photo stays up in a slideshow. */
+    fun slideshowSeconds(context: Context): Int =
+        NinePrefs.of(context).getInt(KEY_SLIDESHOW, 5).takeIf { it in SLIDESHOW_CHOICES } ?: 5
+
+    fun setSlideshowSeconds(context: Context, value: Int) {
+        NinePrefs.of(context).edit().putInt(KEY_SLIDESHOW, value).apply()
+    }
 }

@@ -16,5 +16,14 @@ class SettingsActivity : NineSettingsActivity() {
                 off = "off (OK plays)",
             )
         }
+        screen.section("Slideshow") {
+            choice(
+                label = "Each photo for",
+                options = { Prefs.SLIDESHOW_CHOICES },
+                get = { Prefs.slideshowSeconds(this@SettingsActivity) },
+                set = { it?.let { s -> Prefs.setSlideshowSeconds(this@SettingsActivity, s) } },
+                render = { "$it seconds" },
+            )
+        }
     }
 }

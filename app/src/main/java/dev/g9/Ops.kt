@@ -1,0 +1,235 @@
+package dev.g9
+
+import android.app.Activity
+import android.content.Context
+import android.text.InputType
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.g9.kit.GalleryItem
+import dev.g9.kit.GalleryStore
+import life.furrer.nine.core.ui.MenuItem
+import life.furrer.nine.core.ui.MenuSheet
+import life.furrer.nine.core.ui.Palette
+import life.furrer.nine.core.ui.dp
+
+/** Runs [work] off the main thread, then [done] with its answer back on it. */
+fun Activity.inBackground(work: () -> String?, done: (String?) -> Unit) {
+    Thread {
+        val answer = try {
+            work()
+        } catch (e: Exception) {
+            "failed: ${e.javaClass.simpleName}"
+        }
+        runOnUiThread { if (!isDestroyed) done(answer) }
+    }.start()
+}
+
+/** The menu rows that copy, move, rename, turn and set as wallpaper, shared by the list and the
+ *  viewer. Each change that needs it gets the user's yes first (Android 11+); [say] puts the
+ *  outcome in the hint bar and [changed] runs after anything that changed the files. */
+class FileMenu(
+    private val activity: Activity,
+    private val menuSheet: MenuSheet,
+    private val renameBox: RenameBox,
+    private val say: (String) -> Unit,
+    private val changed: () -> Unit,
+) {
+
+    fun copyTo(items: List<GalleryItem>) = pickFolder(items, "Copy") { folder ->
+        run(if (items.size == 1) "copied" else "copied ${items.size}", null) {
+            items.firstNotNullOfOrNull { MediaOps.copy(activity, it, folder) }
+        }
+    }
+
+    fun moveTo(items: List<GalleryItem>) = pickFolder(items, "Move") { folder ->
+        run(if (items.size == 1) "moved" else "moved ${items.size}", items) {
+            items.firstNotNullOfOrNull { MediaOps.move(activity, it, folder) }
+        }
+    }
+
+    fun rename(item: GalleryItem) {
+        renameBox.open(MediaOps.baseName(item.displayName)) { name ->
+            run("renamed", listOf(item)) { MediaOps.rename(activity, item, name) }
+        }
+    }
+
+    fun rotate(item: GalleryItem, clockwise: Boolean, after: () -> Unit = {}) =
+        run(if (clockwise) "turned right" else "turned left", listOf(item), after) { MediaOps.rotate(activity, item, clockwise) }
+
+    fun wallpaper(item: GalleryItem) {
+        menuSheet.show(
+            listOf(
+                MenuItem("Home screen") { setWall(item, MediaOps.WALL_HOME) },
+                MenuItem("Lock screen") { setWall(item, MediaOps.WALL_LOCK) },
+                MenuItem("Both") { setWall(item, MediaOps.WALL_BOTH) },
+            ),
+            "Set as wallpaper for",
+        )
+    }
+
+    private fun setWall(item: GalleryItem, which: Int) {
+        say("setting the wallpaper…")
+        activity.inBackground({ MediaOps.setWallpaper(activity, item, which) }) { say(it ?: "wallpaper set") }
+    }
+
+    private fun pickFolder(items: List<GalleryItem>, verb: String, onPick: (String) -> Unit) {
+        if (items.isEmpty()) return
+        val anyVideo = items.any { it.isVideo }
+        activity.inBackground({
+            folders = MediaOps.folderChoices(activity, anyVideo)
+            null
+        }) {
+            val list = folders
+            if (list.isEmpty()) {
+                say("no folders found")
+                return@inBackground
+            }
+            val count = if (items.size == 1) "" else " ${items.size}"
+            menuSheet.show(list.map { path -> MenuItem(path.trimEnd('/')) { onPick(path) } }, "$verb$count to which folder?")
+        }
+    }
+
+    @Volatile private var folders: List<String> = emptyList()
+
+    /** Gets the yes for [needsYes] (when not null), then does [work] in the background. */
+    private fun run(okText: String, needsYes: List<GalleryItem>?, after: () -> Unit = {}, work: () -> String?) {
+        val go = {
+            say("working…")
+            activity.inBackground(work) { answer ->
+                say(answer ?: okText)
+                changed()
+                if (answer == null) after()
+            }
+        }
+        if (needsYes == null) {
+            go()
+        } else if (!Actions.requestWrite(activity, needsYes.map(GalleryStore::contentUri), go)) {
+            say("Android refused the request")
+        }
+    }
+}
+
+/** A one-line name box over the screen. Keys: type with the keypad, Back deletes a letter
+ *  (and closes the box when it's empty), OK saves, the left soft key offers Save or Cancel. */
+class RenameBox(context: Context, private val menuSheet: MenuSheet) : FrameLayout(context) {
+
+    private var onSave: ((String) -> Unit)? = null
+
+    private val field = object : EditText(context) {
+        override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean {
+            // Before the keyboard can take Back to hide itself.
+            if (keyCode == KeyEvent.KEYCODE_BACK) {
+                if (event.action == KeyEvent.ACTION_DOWN) backspace()
+                return true
+            }
+            return super.onKeyPreIme(keyCode, event)
+        }
+    }.apply {
+        setSingleLine()
+        inputType = InputType.TYPE_CLASS_TEXT
+        imeOptions = EditorInfo.IME_ACTION_DONE
+        textSize = 18f
+        setTextColor(Palette.WHITE)
+        setBackgroundColor(Palette.DIVIDER)
+        setPadding(dp(8), dp(6), dp(8), dp(6))
+        setOnEditorActionListener { _, _, _ ->
+            save()
+            true
+        }
+    }
+
+    val isOpen get() = visibility == View.VISIBLE
+
+    init {
+        visibility = View.GONE
+        isClickable = true
+        setBackgroundColor(Palette.BLACK)
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(16), dp(12), dp(12))
+            addView(TextView(context).apply {
+                text = "New name"
+                textSize = 14f
+                setTextColor(Palette.GRAY_MUTED)
+            })
+            addView(field, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(TextView(context).apply {
+                text = "ok save · ‹ delete letter · menu ‹ soft key"
+                textSize = 12f
+                setTextColor(Palette.GRAY_DIM)
+                setPadding(0, dp(8), 0, 0)
+            })
+        }
+        addView(column, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP))
+    }
+
+    fun open(start: String, onSave: (String) -> Unit) {
+        this.onSave = onSave
+        field.setText(start)
+        field.setSelection(start.length)
+        visibility = View.VISIBLE
+        field.requestFocus()
+        field.post {
+            (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(field, 0)
+        }
+    }
+
+    fun close() {
+        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(field.windowToken, 0)
+        field.clearFocus()
+        visibility = View.GONE
+        onSave = null
+    }
+
+    private fun save() {
+        val run = onSave
+        val name = field.text.toString()
+        close()
+        run?.invoke(name)
+    }
+
+    private fun backspace() {
+        val text = field.text
+        if (text.isEmpty()) {
+            close()
+            return
+        }
+        val end = field.selectionEnd.coerceIn(0, text.length)
+        val start = field.selectionStart.coerceIn(0, text.length)
+        when {
+            start != end -> text.delete(minOf(start, end), maxOf(start, end))
+            end > 0 -> text.delete(end - 1, end)
+            else -> text.delete(0, 1)
+        }
+    }
+
+    /** For the activity's dispatchKeyEvent, before super: OK and the menu key. Typing and Back
+     *  go on to the box itself. @return true if handled. */
+    fun intercept(event: KeyEvent): Boolean {
+        if (!isOpen) return false
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                if (event.action == KeyEvent.ACTION_UP) save()
+                return true
+            }
+            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SOFT_LEFT -> {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    menuSheet.show(listOf(MenuItem("Save") { save() }, MenuItem("Cancel") { close() }))
+                }
+                return true
+            }
+            KeyEvent.KEYCODE_SOFT_RIGHT -> {
+                if (event.action == KeyEvent.ACTION_DOWN) close()
+                return true
+            }
+        }
+        return false
+    }
+}

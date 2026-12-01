@@ -22,14 +22,12 @@ import dev.g9.kit.ThumbRowView
 import dev.g9.kit.ThumbnailLoader
 import dev.g9.kit.buildGalleryRows
 import dev.g9.kit.galleryCount
-import dev.g9.kit.galleryDayJump
 import dev.g9.kit.galleryMeta
 import dev.g9.kit.galleryTitle
 import java.time.LocalDate
 import life.furrer.nine.core.settings.openNineSettings
 import life.furrer.nine.core.ui.Dimens
 import life.furrer.nine.core.ui.HintBar
-import life.furrer.nine.core.ui.LongPressKey
 import life.furrer.nine.core.ui.MenuItem
 import life.furrer.nine.core.ui.MenuSheet
 import life.furrer.nine.core.ui.NineActivity
@@ -66,7 +64,8 @@ class BrowseActivity : NineActivity() {
     private lateinit var thumbs: ThumbnailLoader
     private lateinit var watcher: ProviderWatcher
 
-    private val starKey = LongPressKey(::openMenu) { openNineSettings() }
+    private lateinit var renameBox: RenameBox
+    private lateinit var fileMenu: FileMenu
 
     private val reloader = Reloader(background = { scope.load(applicationContext) }, onResult = ::onLoaded)
 
@@ -119,6 +118,11 @@ class BrowseActivity : NineActivity() {
         }
         hintBar = HintBar(this)
         menuSheet = MenuSheet(this)
+        renameBox = RenameBox(this, menuSheet)
+        fileMenu = FileMenu(this, menuSheet, renameBox, say = { hintBar.setText(it) }) {
+            marks.clear()
+            reloader.request()
+        }
         permissionScreen = PermissionScreen(this).apply {
             onGrant = { requestPermissions(GalleryStore.PERMISSIONS, REQUEST_MEDIA) }
             onLeave = { finish() }
@@ -139,6 +143,7 @@ class BrowseActivity : NineActivity() {
                 setBackgroundColor(Palette.BLACK)
                 val full = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 addView(column, full)
+                addView(renameBox, FrameLayout.LayoutParams(full))
                 addView(menuSheet, FrameLayout.LayoutParams(full))
                 addView(permissionScreen, FrameLayout.LayoutParams(full))
             },
@@ -163,7 +168,6 @@ class BrowseActivity : NineActivity() {
     override fun onPause() {
         super.onPause()
         watcher.stop()
-        starKey.reset()
     }
 
     override fun onDestroy() {
@@ -178,6 +182,7 @@ class BrowseActivity : NineActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (Actions.onWriteResult(requestCode, resultCode)) return
         when (requestCode) {
             Actions.REQUEST_TRASH, Actions.REQUEST_RESTORE, Actions.REQUEST_DELETE -> {
                 if (resultCode == RESULT_OK) {
@@ -242,33 +247,32 @@ class BrowseActivity : NineActivity() {
         }
         hintBar.setText(
             when {
-                !loaded || rows.isEmpty() -> if (scope == Scope.All) "0 folders · * menu" else "* menu · ‹ back"
-                marks.size > 0 -> "${marks.size} marked · * share or trash · ‹ unmark"
-                scope == Scope.All -> "ok open · # mark · 0 folders · * menu"
-                else -> "ok open · # mark · * menu · ‹ back"
+                !loaded || rows.isEmpty() -> "menu ‹ soft key · back ›"
+                marks.size > 0 -> "${marks.size} marked · menu ‹ soft key · back › unmarks"
+                else -> "ok open · menu ‹ soft key · back ›"
             },
         )
     }
 
     // ── Keys ────────────────────────────────────────────────────────────────────────────────
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // The name box takes OK and the menu key itself; typing and Back go on to it.
+        if (!menuSheet.isShowing && renameBox.intercept(event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
+    /** Only moving, opening and going back have keys; everything else is in the menu (the left
+     *  soft key, which NineActivity turns into MENU). */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (permissionScreen.handleKeyDown(keyCode)) return true
         if (menuSheet.handleKeyDown(keyCode, event)) return true
+        if (renameBox.isOpen) return super.onKeyDown(keyCode, event)
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> rowListView.moveSelection(-1)
             KeyEvent.KEYCODE_DPAD_DOWN -> rowListView.moveSelection(1)
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                val direction = if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
-                galleryDayJump(rows, rowListView.selectedIndex, direction)?.let { rowListView.setSelectedIndex(it) }
-            }
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> selectedItem()?.let(::openViewer)
-            KeyEvent.KEYCODE_POUND -> selectedItem()?.let { marks.toggle(it.id); rowListView.notifyDataChanged() }
-            KeyEvent.KEYCODE_0 -> openFolders()
-            KeyEvent.KEYCODE_STAR -> {
-                starKey.onDown(event.repeatCount)
-                return true
-            }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> selectedItem()?.let { openViewer(it) }
+            KeyEvent.KEYCODE_MENU -> if (event.repeatCount == 0) openMenu()
             KeyEvent.KEYCODE_BACK -> if (marks.size > 0) {
                 marks.clear()
                 rowListView.notifyDataChanged()
@@ -281,19 +285,26 @@ class BrowseActivity : NineActivity() {
         return true
     }
 
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_STAR) {
-            starKey.onUp()
-            return true
-        }
-        return super.onKeyUp(keyCode, event)
-    }
-
     // ── Actions ─────────────────────────────────────────────────────────────────────────────
 
-    private fun openViewer(item: GalleryItem) {
+    private fun openViewer(item: GalleryItem, slideshow: Boolean = false) {
         @Suppress("DEPRECATION") // Activity's own result API: the suite uses no AndroidX.
-        startActivityForResult(ViewerActivity.intentFor(this, scope, item.id), REQUEST_VIEWER)
+        startActivityForResult(ViewerActivity.intentFor(this, scope, item.id, slideshow), REQUEST_VIEWER)
+    }
+
+    /** Android 10: no trash, so G9 asks first and then deletes for good. */
+    private fun deleteNow(items: List<GalleryItem>) {
+        val what = if (items.size == 1) "this" else "these ${items.size}"
+        menuSheet.confirm("Delete $what for good? Android 10 has no trash.", "Delete") {
+            inBackground({
+                val n = MediaOps.deleteNow(this, items)
+                if (n == items.size) null else "deleted $n of ${items.size}"
+            }) { answer ->
+                hintBar.setText(answer ?: "deleted")
+                marks.clear()
+                reloader.request()
+            }
+        }
     }
 
     private fun openFolders() {
@@ -312,8 +323,27 @@ class BrowseActivity : NineActivity() {
                 items += MenuItem("Restore$count") { request { Actions.requestTrash(this, uris(chosen), trash = false) } }
                 items += MenuItem("Delete for good$count…") { request { Actions.requestDelete(this, uris(chosen)) } }
             } else {
-                items += MenuItem("Move to trash$count…") { request { Actions.requestTrash(this, uris(chosen), trash = true) } }
+                if (Actions.HAS_TRASH) {
+                    items += MenuItem("Move to trash$count…") { request { Actions.requestTrash(this, uris(chosen), trash = true) } }
+                } else {
+                    items += MenuItem("Delete$count…") { deleteNow(chosen) }
+                }
+                items += MenuItem("Copy$count to…") { fileMenu.copyTo(chosen) }
+                items += MenuItem("Move$count to…") { fileMenu.moveTo(chosen) }
             }
+        }
+        val single = selectedItem()?.takeIf { marks.size == 0 && scope != Scope.Trash }
+        if (single != null) {
+            items += MenuItem("Rename…") { fileMenu.rename(single) }
+            if (!single.isVideo) {
+                items += MenuItem("Rotate right") { fileMenu.rotate(single, clockwise = true) }
+                items += MenuItem("Rotate left") { fileMenu.rotate(single, clockwise = false) }
+                items += MenuItem("Edit (crop, flip)") { startActivity(EditActivity.intentFor(this, single)) }
+                items += MenuItem("Set as wallpaper…") { fileMenu.wallpaper(single) }
+            }
+        }
+        if (scope != Scope.Trash && byId.values.any { !it.isVideo }) {
+            items += MenuItem("Slideshow") { selectedItem()?.let { openViewer(it, slideshow = true) } }
         }
         selectedItem()?.let { item ->
             items += MenuItem(if (marks.isMarked(item.id)) "Unmark" else "Mark") {

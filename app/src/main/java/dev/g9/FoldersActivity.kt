@@ -24,7 +24,6 @@ import java.time.ZoneId
 import life.furrer.nine.core.settings.openNineSettings
 import life.furrer.nine.core.ui.Dimens
 import life.furrer.nine.core.ui.HintBar
-import life.furrer.nine.core.ui.LongPressKey
 import life.furrer.nine.core.ui.MenuItem
 import life.furrer.nine.core.ui.MenuSheet
 import life.furrer.nine.core.ui.NineActivity
@@ -58,7 +57,6 @@ class FoldersActivity : NineActivity() {
     private lateinit var thumbs: ThumbnailLoader
     private lateinit var watcher: ProviderWatcher
 
-    private val starKey = LongPressKey(::openMenu) { openNineSettings() }
 
     private val reloader = Reloader(
         background = {
@@ -131,7 +129,7 @@ class FoldersActivity : NineActivity() {
                 addView(menuSheet, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             },
         )
-        hintBar.setText("ok open · * menu · ‹ back")
+        hintBar.setText("ok open · menu ‹ soft key · back ›")
     }
 
     override fun onResume() {
@@ -147,7 +145,6 @@ class FoldersActivity : NineActivity() {
     override fun onPause() {
         super.onPause()
         watcher.stop()
-        starKey.reset()
     }
 
     override fun onDestroy() {
@@ -182,23 +179,12 @@ class FoldersActivity : NineActivity() {
             KeyEvent.KEYCODE_DPAD_UP -> rowListView.moveSelection(-1)
             KeyEvent.KEYCODE_DPAD_DOWN -> rowListView.moveSelection(1)
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> open(rows.getOrNull(rowListView.selectedIndex))
-            KeyEvent.KEYCODE_STAR -> {
-                starKey.onDown(event.repeatCount)
-                return true
-            }
-            KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_BACK -> finish()
+            KeyEvent.KEYCODE_MENU -> if (event.repeatCount == 0) openMenu()
+            KeyEvent.KEYCODE_BACK -> finish()
             else -> return super.onKeyDown(keyCode, event)
         }
         thumbs.focusRow = rowListView.selectedIndex
         return true
-    }
-
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_STAR) {
-            starKey.onUp()
-            return true
-        }
-        return super.onKeyUp(keyCode, event)
     }
 
     private fun openMenu() {

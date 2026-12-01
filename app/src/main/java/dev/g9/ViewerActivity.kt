@@ -12,6 +12,7 @@ import android.util.Log
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowManager
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -30,7 +31,6 @@ import java.util.concurrent.Executors
 import life.furrer.nine.core.settings.openNineSettings
 import life.furrer.nine.core.ui.Dimens
 import life.furrer.nine.core.ui.HintBar
-import life.furrer.nine.core.ui.LongPressKey
 import life.furrer.nine.core.ui.MenuItem
 import life.furrer.nine.core.ui.MenuSheet
 import life.furrer.nine.core.ui.NineActivity
@@ -42,10 +42,11 @@ private const val TICK_MS = 500L
 
 /** One photo or video full screen on black.
  *
- *  Opened from a list, it walks that list (all, a folder, or the trash): Up/Down step to the
- *  newer/older one, and Left/Right do the same for photos. A photo zooms with OK and pans with the
- *  D-pad while zoomed; a video plays with OK, and Left/Right seek ten seconds. `#` shows the
- *  details. Opened by another app with a single photo or video, it shows just that one. */
+ *  Opened from a list, it walks that list (all, a folder, or the trash): Up/Down and Left/Right
+ *  step to the newer/older one, or pan while zoomed in. OK plays or pauses a video, and opens the
+ *  menu on a photo; everything else (zoom, seek, details, share, rotate, edit, wallpaper, rename,
+ *  copy, move, slideshow, trash) is in the menu on the left soft key. A slideshow stops on any
+ *  key. Opened by another app with a single photo or video, it shows just that one. */
 class ViewerActivity : NineActivity() {
 
     /** What's on screen: a gallery item (with its place in the list), or another app's file. */
@@ -79,8 +80,17 @@ class ViewerActivity : NineActivity() {
     private lateinit var details: TextView
     private lateinit var hintBar: HintBar
     private lateinit var menuSheet: MenuSheet
+    private lateinit var renameBox: RenameBox
+    private lateinit var fileMenu: FileMenu
 
-    private val starKey = LongPressKey(::openMenu) { openNineSettings() }
+    private var slideshowOn = false
+    private val slideshow = object : Runnable {
+        override fun run() {
+            if (!slideshowOn) return
+            nextPhoto()?.let { showAt(it) } ?: stopSlideshow()
+            if (slideshowOn) main.postDelayed(this, Prefs.slideshowSeconds(this@ViewerActivity) * 1000L)
+        }
+    }
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -129,6 +139,8 @@ class ViewerActivity : NineActivity() {
         }
         hintBar = HintBar(this)
         menuSheet = MenuSheet(this)
+        renameBox = RenameBox(this, menuSheet)
+        fileMenu = FileMenu(this, menuSheet, renameBox, say = { hintBar.setText(it) }) { reloadList() }
         val stage = FrameLayout(this).apply {
             setBackgroundColor(0xFF000000.toInt())
             val full = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -148,6 +160,7 @@ class ViewerActivity : NineActivity() {
                     },
                     FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
                 )
+                addView(renameBox, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
                 addView(menuSheet, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             },
         )
@@ -160,7 +173,7 @@ class ViewerActivity : NineActivity() {
         super.onPause()
         if (videoReady && video.isPlaying) video.pause()
         main.removeCallbacks(ticker)
-        starKey.reset()
+        stopSlideshow()
         updateHint()
     }
 
@@ -194,6 +207,7 @@ class ViewerActivity : NineActivity() {
                     updateHint()
                 } else {
                     showAt(at)
+                    if (intent.getBooleanExtra(EXTRA_SLIDESHOW, false)) startSlideshow()
                 }
             }
         }
@@ -326,43 +340,43 @@ class ViewerActivity : NineActivity() {
         val position = if (shown is Shown.Item && items.isNotEmpty()) "${index + 1}/${items.size} · " else ""
         hintBar.setText(
             when {
-                shown == null -> "‹ back"
+                shown == null -> "back ›"
+                slideshowOn -> "${position}slideshow · any key stops"
                 videoReady -> {
                     val time = "${Format.duration(video.currentPosition / 1000)} / ${Format.duration(video.duration / 1000)}"
-                    "$time · ok ${if (video.isPlaying) "pause" else "play"} · ←→ 10 s · ↑↓"
+                    "$time · ok ${if (video.isPlaying) "pause" else "play"} · menu ‹"
                 }
-                image.isZoomed -> "✥ pan · ok zoom out · ‹ back"
-                shown?.isVideo == true -> "$position‹ back"
-                else -> "${position}ok zoom · ↑↓ · # info · * menu"
+                image.isZoomed -> "✥ pan · menu ‹ · back › zooms out"
+                shown?.isVideo == true -> "${position}menu ‹ soft key · back ›"
+                else -> "${position}✥ next · menu ‹ soft key · back ›"
             },
         )
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // The name box takes OK and the menu key itself; typing and Back go on to it.
+        if (!menuSheet.isShowing && renameBox.intercept(event)) return true
+        // A slideshow stops on any key, and that key does nothing else.
+        if (slideshowOn) {
+            if (event.action == KeyEvent.ACTION_DOWN) stopSlideshow()
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    /** Only moving, play/pause and going back have keys; the rest is in the menu (the left soft
+     *  key, which NineActivity turns into MENU). */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (menuSheet.handleKeyDown(keyCode, event)) return true
+        if (renameBox.isOpen) return super.onKeyDown(keyCode, event)
         val panStep = image.panStep()
         when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (shown?.isVideo == true) togglePlay() else image.toggleZoom()
-            KeyEvent.KEYCODE_DPAD_LEFT -> when {
-                image.isZoomed -> image.pan(panStep, 0f)
-                videoReady -> seek(-SEEK_MS)
-                else -> step(-1)
-            }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> when {
-                image.isZoomed -> image.pan(-panStep, 0f)
-                videoReady -> seek(SEEK_MS)
-                else -> step(1)
-            }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (videoReady) togglePlay() else if (event.repeatCount == 0) openMenu()
+            KeyEvent.KEYCODE_MENU -> if (event.repeatCount == 0) openMenu()
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (image.isZoomed) image.pan(panStep, 0f) else step(-1)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (image.isZoomed) image.pan(-panStep, 0f) else step(1)
             KeyEvent.KEYCODE_DPAD_UP -> if (image.isZoomed) image.pan(0f, panStep) else step(-1)
             KeyEvent.KEYCODE_DPAD_DOWN -> if (image.isZoomed) image.pan(0f, -panStep) else step(1)
-            KeyEvent.KEYCODE_POUND -> {
-                detailsShown = !detailsShown
-                renderDetails()
-            }
-            KeyEvent.KEYCODE_STAR -> {
-                starKey.onDown(event.repeatCount)
-                return true
-            }
             KeyEvent.KEYCODE_BACK -> when {
                 image.isZoomed -> image.toggleZoom()
                 detailsShown -> {
@@ -377,42 +391,137 @@ class ViewerActivity : NineActivity() {
         return true
     }
 
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_STAR) {
-            starKey.onUp()
-            return true
+    // ── Slideshow ───────────────────────────────────────────────────────────────────────────
+
+    /** The next photo after the current one, wrapping round; videos are skipped. */
+    private fun nextPhoto(): Int? {
+        if (items.isEmpty()) return null
+        for (k in 1..items.size) {
+            val i = (index + k) % items.size
+            if (!items[i].isVideo) return i
         }
-        return super.onKeyUp(keyCode, event)
+        return null
+    }
+
+    private fun startSlideshow() {
+        if (shown !is Shown.Item || items.none { !it.isVideo }) {
+            hintBar.setText("no photos for a slideshow")
+            return
+        }
+        if (shown?.isVideo == true) nextPhoto()?.let { showAt(it) }
+        if (image.isZoomed) image.toggleZoom()
+        detailsShown = false
+        renderDetails()
+        slideshowOn = true
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        main.removeCallbacks(slideshow)
+        main.postDelayed(slideshow, Prefs.slideshowSeconds(this) * 1000L)
+        updateHint()
+    }
+
+    private fun stopSlideshow() {
+        if (!slideshowOn) return
+        slideshowOn = false
+        main.removeCallbacks(slideshow)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        updateHint()
     }
 
     // ── Menu and actions ────────────────────────────────────────────────────────────────────
 
     private fun openMenu() {
         val current = shown ?: return
-        val items = mutableListOf<MenuItem>()
-        if (current.isVideo && videoReady) items += MenuItem(if (video.isPlaying) "Pause" else "Play") { togglePlay() }
-        if (!current.isVideo && image.hasPicture) items += MenuItem(if (image.isZoomed) "Zoom out" else "Zoom in") { image.toggleZoom(); updateHint() }
-        items += MenuItem("Share") {
-            if (!Actions.share(this, listOf(current.uri), listOf(current.mimeType))) hintBar.setText("no app on this phone takes it")
+        val rows = mutableListOf<MenuItem>()
+        if (current.isVideo && videoReady) {
+            rows += MenuItem(if (video.isPlaying) "Pause" else "Play") { togglePlay() }
+            rows += MenuItem("Back 10 seconds") { seek(-SEEK_MS) }
+            rows += MenuItem("Forward 10 seconds") { seek(SEEK_MS) }
         }
-        if (current is Shown.Item) {
-            if (scope == Scope.Trash) {
-                items += MenuItem("Restore") { request { Actions.requestTrash(this, listOf(current.uri), trash = false) } }
-                items += MenuItem("Delete for good…") { request { Actions.requestDelete(this, listOf(current.uri)) } }
-            } else {
-                items += MenuItem("Move to trash…") { request { Actions.requestTrash(this, listOf(current.uri), trash = true) } }
-            }
-        }
-        items += MenuItem(if (detailsShown) "Hide details" else "Details") {
+        if (!current.isVideo && image.hasPicture) rows += MenuItem(if (image.isZoomed) "Zoom out" else "Zoom in") { image.toggleZoom(); updateHint() }
+        rows += MenuItem(if (detailsShown) "Hide details" else "Details") {
             detailsShown = !detailsShown
             renderDetails()
         }
-        if (current is Shown.External && isMediaStoreUri(current.uri)) {
-            items += MenuItem("Move to trash…") { request { Actions.requestTrash(this, listOf(current.uri), trash = true) } }
+        rows += MenuItem("Share") {
+            if (!Actions.share(this, listOf(current.uri), listOf(current.mimeType))) hintBar.setText("no app on this phone takes it")
         }
-        items += MenuItem("Settings") { openNineSettings() }
-        items += MenuItem(if (current is Shown.Item) "Back to the list" else "Close") { finish() }
-        menuSheet.show(items)
+        if (current is Shown.Item && scope != Scope.Trash) {
+            val item = current.item
+            if (!item.isVideo) {
+                rows += MenuItem("Slideshow") { startSlideshow() }
+                rows += MenuItem("Rotate right") { fileMenu.rotate(item, clockwise = true) { reshow() } }
+                rows += MenuItem("Rotate left") { fileMenu.rotate(item, clockwise = false) { reshow() } }
+                rows += MenuItem("Edit (crop, flip)") {
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(EditActivity.intentFor(this, item), REQUEST_EDIT)
+                }
+                rows += MenuItem("Set as wallpaper…") { fileMenu.wallpaper(item) }
+            }
+            rows += MenuItem("Rename…") { fileMenu.rename(item) }
+            rows += MenuItem("Copy to…") { fileMenu.copyTo(listOf(item)) }
+            rows += MenuItem("Move to…") { fileMenu.moveTo(listOf(item)) }
+        }
+        if (current is Shown.Item) {
+            if (scope == Scope.Trash) {
+                rows += MenuItem("Restore") { request { Actions.requestTrash(this, listOf(current.uri), trash = false) } }
+                rows += MenuItem("Delete for good…") { request { Actions.requestDelete(this, listOf(current.uri)) } }
+            } else if (Actions.HAS_TRASH) {
+                rows += MenuItem("Move to trash…") { request { Actions.requestTrash(this, listOf(current.uri), trash = true) } }
+            } else {
+                rows += MenuItem("Delete…") { deleteNow(current.item) }
+            }
+        }
+        if (current is Shown.External && isMediaStoreUri(current.uri) && Actions.HAS_TRASH) {
+            rows += MenuItem("Move to trash…") { request { Actions.requestTrash(this, listOf(current.uri), trash = true) } }
+        }
+        rows += MenuItem("Settings") { openNineSettings() }
+        rows += MenuItem(if (current is Shown.Item) "Back to the list" else "Close") { finish() }
+        menuSheet.show(rows)
+    }
+
+    /** Android 10: no trash, so G9 asks first and then deletes for good. */
+    private fun deleteNow(item: GalleryItem) {
+        menuSheet.confirm("Delete this for good? Android 10 has no trash.", "Delete") {
+            inBackground({ if (MediaOps.deleteNow(this, listOf(item)) == 1) null else "couldn't delete it" }) { answer ->
+                if (answer == null) removeCurrent("deleted") else hintBar.setText(answer)
+            }
+        }
+    }
+
+    /** Shows the current photo again from its file (after a turn or an edit). */
+    private fun reshow() {
+        (shown as? Shown.Item)?.let { show(it) }
+    }
+
+    /** Loads the list again after a rename, move or edit, staying on the same item; if it left
+     *  this list (moved out of the folder), the neighbour takes its place. */
+    private fun reloadList() {
+        val current = (shown as? Shown.Item)?.item ?: return
+        val listScope = scope
+        val appContext = applicationContext
+        decoder.execute {
+            val loaded = listScope.load(appContext)
+            main.post {
+                if (isDestroyed) return@post
+                val at = loaded.indexOfFirst { it.id == current.id }
+                if (at >= 0) {
+                    items = loaded
+                    index = at
+                    val fresh = loaded[at]
+                    if (fresh != current) {
+                        shown = Shown.Item(fresh)
+                        renderDetails()
+                    }
+                } else if (loaded.isEmpty()) {
+                    shown = null
+                    super.finish()
+                } else {
+                    items = loaded
+                    showAt(index.coerceAtMost(loaded.size - 1))
+                }
+                updateHint()
+            }
+        }
     }
 
     private fun isMediaStoreUri(uri: Uri) = uri.authority == MediaStore.AUTHORITY
@@ -421,12 +530,32 @@ class ViewerActivity : NineActivity() {
         if (!launch()) hintBar.setText("Android refused the request")
     }
 
-    /** After a confirmed trash, restore or delete, the item leaves this list: show the next one
-     *  (the older neighbour, or the newer when it was the oldest), or go back when none is left. */
+    /** After a confirmed trash, restore or delete the item leaves this list. */
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (Actions.onWriteResult(requestCode, resultCode)) return
+        if (requestCode == REQUEST_EDIT) {
+            if (resultCode == RESULT_OK) {
+                hintBar.setText(data?.getStringExtra(EditActivity.RESULT_SAID) ?: "saved")
+                reshow()
+                reloadList()
+            }
+            return
+        }
         if (requestCode !in setOf(Actions.REQUEST_TRASH, Actions.REQUEST_RESTORE, Actions.REQUEST_DELETE)) return
         if (resultCode != RESULT_OK) return
+        removeCurrent(
+            when (requestCode) {
+                Actions.REQUEST_TRASH -> "moved to the trash"
+                Actions.REQUEST_RESTORE -> "restored"
+                else -> "deleted"
+            },
+        )
+    }
+
+    /** The item left this list: show the next one (the older neighbour, or the newer when it was
+     *  the oldest), or go back when none is left. */
+    private fun removeCurrent(said: String) {
         val current = shown
         if (current !is Shown.Item) {
             super.finish()
@@ -439,20 +568,18 @@ class ViewerActivity : NineActivity() {
             return
         }
         showAt(index.coerceAtMost(items.size - 1))
-        hintBar.setText(
-            when (requestCode) {
-                Actions.REQUEST_TRASH -> "moved to the trash"
-                Actions.REQUEST_RESTORE -> "restored"
-                else -> "deleted"
-            },
-        )
+        hintBar.setText(said)
     }
 
     companion object {
         private const val EXTRA_ITEM_ID = "item_id"
+        private const val EXTRA_SLIDESHOW = "slideshow"
+        private const val REQUEST_EDIT = 600
         const val RESULT_ITEM_ID = "item_id"
 
-        fun intentFor(context: Context, scope: Scope, itemId: Long): Intent =
-            scope.putInto(Intent(context, ViewerActivity::class.java)).putExtra(EXTRA_ITEM_ID, itemId)
+        fun intentFor(context: Context, scope: Scope, itemId: Long, slideshow: Boolean = false): Intent =
+            scope.putInto(Intent(context, ViewerActivity::class.java))
+                .putExtra(EXTRA_ITEM_ID, itemId)
+                .putExtra(EXTRA_SLIDESHOW, slideshow)
     }
 }

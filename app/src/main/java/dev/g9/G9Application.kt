@@ -29,39 +29,36 @@ private val g9App = NineApp(
             name = "G9",
             introText = """
                 G9 ("Gallery on 9 keys") shows the photos and videos on a keypad phone with no
-                touchscreen, in the look and with the keys of the Nine apps: one column on black,
-                a numbered "*" menu, and a hint bar at the bottom.
+                touchscreen: one column on a light background (a dark look is in
+                Settings), one menu, and a hint bar at the bottom. This
+                build (Shomer build) runs on Android 10 and up and has no number-key shortcuts.
 
-                It opens on everything, newest first, under a header for each day. A thumbnail,
-                the time, and the folder, size and dimensions are on every row. "0" lists the
-                folders (Camera, Screenshots, downloads, messengers...) and the trash.
+                Only three things need keys: the D-pad moves, OK opens, and the right soft key
+                (or Back) goes back. Everything else is in the menu under the left soft key:
+                marking, share, trash or delete, folders, rotate, edit (crop and flip), set as
+                wallpaper, rename, copy, move, slideshow, zoom and settings.
 
-                OK opens a photo or video full screen; Up and Down step through the rest from
-                there. Photos zoom with OK and pan with the D-pad; videos pause with OK and seek
-                with Left and Right.
+                It opens on everything, newest first, under a header for each day. Full screen,
+                the D-pad steps to the previous/next photo or video; zoomed in, it pans. A
+                video plays and pauses with OK; on a photo, OK
+                opens the menu too.
 
-                "#" marks photos and videos to share or move to the trash together. Nothing is
-                deleted outright: the trash keeps things for 30 days, and Android asks each time.
-                G9 also opens photos and videos other apps hand over.
+                On Android 11 and up, Android asks each time before G9 changes or trashes a
+                file, and the trash keeps things for 30 days. Android 10 has no trash: "Delete"
+                there removes the file for good after G9 asks.
             """.trimIndent(),
             keyMap = listOf(
+                KeyHelp("— Everywhere —", ""),
+                KeyHelp("Left soft key", "Open the menu: every action is there."),
+                KeyHelp("Right soft key / Back", "Go back (close the menu first)."),
                 KeyHelp("— List —", ""),
                 KeyHelp("Up / Down", "Move the selection."),
-                KeyHelp("Left / Right", "Jump to the previous/next day."),
                 KeyHelp("OK", "Open full screen."),
-                KeyHelp("#", "Mark to share or move to the trash together."),
-                KeyHelp("0", "Folders and the trash."),
-                KeyHelp("*", "Open the menu: share, move to trash, mark the day, folders."),
-                KeyHelp("Hold *", "Open Settings."),
                 KeyHelp("Back", "Clear the marks; with none, go back."),
                 KeyHelp("— Full screen —", ""),
-                KeyHelp("Up / Down", "Previous/next photo or video."),
-                KeyHelp("OK", "Photo: zoom in/out. Video: pause/play."),
-                KeyHelp("Left / Right", "Video: back/forward 10 s. Photo: previous/next."),
-                KeyHelp("D-pad, zoomed in", "Pan."),
-                KeyHelp("#", "Show or hide the details: name, date, size, folder."),
-                KeyHelp("*", "Open the menu: share, move to trash, details, settings."),
-                KeyHelp("Back", "Back to the list."),
+                KeyHelp("D-pad", "Previous/next photo or video; zoomed in, pan."),
+                KeyHelp("OK", "Video: pause/play. Photo: open the menu."),
+                KeyHelp("Back", "Zoom out, or back to the list. Any key stops a slideshow."),
             ),
         ),
     ),

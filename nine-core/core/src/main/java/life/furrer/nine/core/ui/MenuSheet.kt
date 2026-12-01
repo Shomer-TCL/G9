@@ -6,15 +6,20 @@ import android.view.KeyEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 
-/** A [enabled] = false row keeps its number (so the other rows don't shift) but is dimmed and
- *  can't be chosen: its number key and OK do nothing, and Up/Down skip over it. */
+/** A [enabled] = false row is dimmed and can't be chosen: OK does nothing on it and Up/Down skip
+ *  over it. */
 data class MenuItem(val label: String, val enabled: Boolean = true, val action: () -> Unit)
 
 /** Black at ~82% opacity — leaves the content behind at roughly the ~18% visibility §9.6 calls
  *  for, without touching that content view's own alpha (and having to restore it on close). */
 private const val SCRIM_COLOR = 0xD2000000.toInt()
+/** A lighter dim for the light look, so the paper-coloured sheet still stands out. */
+private const val SCRIM_COLOR_LIGHT = 0x8C000000.toInt()
+/** The sheet never covers more than this share of the screen; longer menus scroll. */
+private const val MAX_HEIGHT_FRACTION = 0.8f
 private const val ROW_TEXT_SIZE_SP = 18f
 private const val ROW_SIDE_PADDING_DP = Dimens.SIDE_PADDING_DP
 // Matches Dimens.ROW_VERTICAL_PADDING_DP, the same per-row padding every other list in the suite
@@ -25,7 +30,7 @@ private const val HINT_TEXT_SIZE_SP = 11f
 private const val QUESTION_TEXT_SIZE_SP = 15f
 private const val QUESTION_TOP_PADDING_DP = 10
 
-/** The numbered `*` menu overlay from §9.6. Hosting activities must be FrameLayout-rooted so
+/** The menu overlay from §9.6, opened by the left soft key. Hosting activities must be FrameLayout-rooted so
  *  this can sit on top as an extra child added once in onCreate, and must check
  *  [interceptKeyEvent] (from dispatchKeyEvent) or [handleKeyDown] (from onKeyDown) before their
  *  own key handling — the same "modal intercepts input first" shape as an AlertDialog, just
@@ -36,6 +41,7 @@ class MenuSheet(context: Context) : FrameLayout(context) {
     private var items: List<MenuItem> = emptyList()
     private var selectedIndex: Int = 0
     private val listContainer: LinearLayout
+    private val listScroll: ScrollView
     private val hintText: TextView
     private val questionText: TextView
     private val column: LinearLayout
@@ -54,17 +60,29 @@ class MenuSheet(context: Context) : FrameLayout(context) {
     private var repeatingKey: Int? = null
 
     init {
-        setBackgroundColor(SCRIM_COLOR)
+        setBackgroundColor(if (Palette.light) SCRIM_COLOR_LIGHT else SCRIM_COLOR)
         visibility = View.GONE
 
         listContainer = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        listScroll = object : ScrollView(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                // Leaves room for the question and hint, so a long menu scrolls instead of
+                // pushing them off the screen.
+                val cap = (resources.displayMetrics.heightPixels * MAX_HEIGHT_FRACTION).toInt() - dp(48)
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST))
+            }
+        }.apply {
+            isVerticalScrollBarEnabled = true
+            isFocusable = false
+            addView(listContainer)
+        }
         questionText = TextView(context).apply {
             textSize = QUESTION_TEXT_SIZE_SP
             setTextColor(Palette.GRAY_DIM)
             setPadding(dp(ROW_SIDE_PADDING_DP), dp(QUESTION_TOP_PADDING_DP), dp(ROW_SIDE_PADDING_DP), dp(ROW_VERTICAL_PADDING_DP))
         }
         hintText = TextView(context).apply {
-            text = "press a number · ↑↓ ok · ‹ close"
+            text = "↑↓ move · ok choose · back close"
             textSize = HINT_TEXT_SIZE_SP
             setTextColor(Palette.GRAY_FAINT)
             setPadding(dp(ROW_SIDE_PADDING_DP), dp(ROW_VERTICAL_PADDING_DP), dp(ROW_SIDE_PADDING_DP), dp(ROW_VERTICAL_PADDING_DP))
@@ -74,7 +92,7 @@ class MenuSheet(context: Context) : FrameLayout(context) {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Palette.BLACK)
             addView(rule, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)))
-            addView(listContainer, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(listScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(hintText, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         addView(
@@ -83,10 +101,8 @@ class MenuSheet(context: Context) : FrameLayout(context) {
         )
     }
 
-    /** Shows [items] numbered 1..9, then 0 for a 10th row, the keypad's own order; any row past
-     *  that has no number and is reached with Up/Down. Per §9.6, callers should only pass items that apply right
-     *  now (an empty selection means no Edit/Delete row) — the menu numbers what's shown, not a
-     *  fixed slot list.
+    /** Shows [items], chosen with Up/Down and OK (this copy has no number-key picking). Callers
+     *  should only pass items that apply right now. A long list scrolls with the highlight.
      *
      *  [question], when given, is shown unnumbered above the rows: what a confirmation asks, the
      *  suite's answer to an AlertDialog (see [confirm]). */
@@ -109,18 +125,37 @@ class MenuSheet(context: Context) : FrameLayout(context) {
         listContainer.removeAllViews()
         items.forEachIndexed { index, item ->
             val row = TextView(context).apply {
-                text = "${numberLabel(index)} ${item.label}"
+                text = item.label
                 textSize = ROW_TEXT_SIZE_SP
                 setPadding(dp(ROW_SIDE_PADDING_DP), dp(ROW_VERTICAL_PADDING_DP), dp(ROW_SIDE_PADDING_DP), dp(ROW_VERTICAL_PADDING_DP))
-                applyRowSelectionStyle(selected = index == selectedIndex && item.enabled)
-                if (!item.enabled) setTextColor(Palette.GRAY_FAINT)
             }
             listContainer.addView(row)
+        }
+        styleRows()
+        listScroll.scrollTo(0, 0)
+        listScroll.post { scrollToSelected() }
+    }
+
+    /** Restyles the rows in place (no rebuild), so Up/Down can keep the highlight in view. */
+    private fun styleRows() {
+        items.forEachIndexed { index, item ->
+            val row = listContainer.getChildAt(index) as? TextView ?: return@forEachIndexed
+            row.applyRowSelectionStyle(selected = index == selectedIndex && item.enabled)
+            if (!item.enabled) row.setTextColor(Palette.GRAY_FAINT)
+        }
+    }
+
+    private fun scrollToSelected() {
+        val row = listContainer.getChildAt(selectedIndex) ?: return
+        if (row.top < listScroll.scrollY) {
+            listScroll.scrollTo(0, row.top)
+        } else if (row.bottom > listScroll.scrollY + listScroll.height) {
+            listScroll.scrollTo(0, row.bottom - listScroll.height)
         }
     }
 
     /** Asks before something that can't be undone, on the sheet rather than in a dialog — the way
-     *  M9, P9 and C9 already asked: [question] above, then "1 [yes]" and "2 [no]". Back or [no]
+     *  M9, P9 and C9 already asked: [question] above, then [yes] and [no]. Back or [no]
      *  closes it with nothing done. */
     fun confirm(question: String, yes: String, no: String = "Cancel", onYes: () -> Unit) {
         show(listOf(MenuItem(yes, action = onYes), MenuItem(no) {}), question)
@@ -162,8 +197,8 @@ class MenuSheet(context: Context) : FrameLayout(context) {
     /** @return true if the key was consumed — callers check this before their own onKeyDown
      *  handling while [isShowing]. Swallows everything while shown, even keys it doesn't
      *  otherwise act on, so nothing behind the scrim can react to a keypress meant for the menu.
-     *  A number jumps straight to and invokes that row; Up/Down move the highlight and OK invokes
-     *  whichever row is currently highlighted — both are equally valid ways to choose. */
+     *  Up/Down move the highlight and OK invokes the highlighted row; Back or either soft key
+     *  closes the sheet. */
     fun handleKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!isShowing) {
             if (event.repeatCount > 0 && keyCode == repeatingKey) return true
@@ -172,25 +207,15 @@ class MenuSheet(context: Context) : FrameLayout(context) {
         }
         repeatingKey = keyCode
         when (keyCode) {
-            KeyEvent.KEYCODE_BACK -> hide()
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_MENU,
+            KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.KEYCODE_SOFT_RIGHT -> hide()
             KeyEvent.KEYCODE_DPAD_UP -> move(-1)
             KeyEvent.KEYCODE_DPAD_DOWN -> move(1)
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
                 choose(items.getOrNull(selectedIndex))
             }
-            in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 -> {
-                val index = (event.number.digitToIntOrNull() ?: 0) - 1
-                choose(items.getOrNull(index))
-            }
-            KeyEvent.KEYCODE_0 -> choose(items.getOrNull(9))
         }
         return true
-    }
-
-    private fun numberLabel(index: Int): String = when {
-        index < 9 -> "${index + 1}"
-        index == 9 -> "0"
-        else -> " "
     }
 
     /** Moves the highlight one enabled row in [direction], wrapping. */
@@ -199,7 +224,8 @@ class MenuSheet(context: Context) : FrameLayout(context) {
         do {
             selectedIndex = (selectedIndex + direction + items.size) % items.size
         } while (!items[selectedIndex].enabled)
-        renderItems()
+        styleRows()
+        scrollToSelected()
     }
 
     /** A disabled row is left alone (the menu stays open); anything else closes it and runs. */

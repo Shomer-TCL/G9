@@ -2,6 +2,7 @@ package life.furrer.nine.core.ui
 
 import android.app.Activity
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 
@@ -38,6 +39,23 @@ abstract class NineActivity : Activity() {
     override fun setContentView(layoutResID: Int) {
         super.setContentView(layoutResID)
         hideStatusBar()
+    }
+
+    /** The two soft keys under the screen, the same on every screen: the left one opens the
+     *  screen's menu (it reaches the screen as KEYCODE_MENU) and the right one goes back (as
+     *  KEYCODE_BACK). Phones that already send MENU/BACK for them are unaffected. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val mapped = when (event.keyCode) {
+            KeyEvent.KEYCODE_SOFT_LEFT -> KeyEvent.KEYCODE_MENU
+            KeyEvent.KEYCODE_SOFT_RIGHT -> KeyEvent.KEYCODE_BACK
+            else -> return super.dispatchKeyEvent(event)
+        }
+        return super.dispatchKeyEvent(
+            KeyEvent(
+                event.downTime, event.eventTime, event.action, mapped, event.repeatCount,
+                event.metaState, event.deviceId, event.scanCode, event.flags, event.source,
+            ),
+        )
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

@@ -82,7 +82,7 @@ class DatePickerActivity : NineActivity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(16), dp(10), dp(16), dp(8))
         }
-        titleView = TextView(this).apply { textSize = 17f; setTextColor(Color.WHITE) }
+        titleView = TextView(this).apply { textSize = 17f; setTextColor(Palette.WHITE) }
         header.addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(header)
 
@@ -202,7 +202,7 @@ class DatePickerActivity : NineActivity() {
                 outsideMonth -> OUTSIDE_MONTH_COLOR
                 else -> Palette.GRAY_DIM
             }
-            cell.setTextColor(if (isSelected && !isToday) Color.WHITE else color)
+            cell.setTextColor(if (isSelected && !isToday) Palette.WHITE else color)
             cell.paintFlags = if (isSelected) {
                 cell.paintFlags or Paint.UNDERLINE_TEXT_FLAG
             } else {
@@ -229,7 +229,7 @@ class DatePickerActivity : NineActivity() {
     }
 
     private fun applyRowFocusStyle(view: TextView, selected: Boolean) {
-        view.setTextColor(if (selected) Color.WHITE else Palette.GRAY_DIM)
+        view.setTextColor(if (selected) Palette.WHITE else Palette.GRAY_DIM)
         view.paintFlags = if (selected) {
             view.paintFlags or Paint.UNDERLINE_TEXT_FLAG
         } else {

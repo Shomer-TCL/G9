@@ -17,6 +17,8 @@ class HintBar(context: Context) : LinearLayout(context) {
 
     init {
         orientation = VERTICAL
+        // Its own background, so it stays readable under the always-black photo viewer too.
+        setBackgroundColor(Palette.BLACK)
         val divider = View(context).apply { setBackgroundColor(Palette.DIVIDER) }
         addView(divider, LayoutParams(LayoutParams.MATCH_PARENT, dp(1)))
 

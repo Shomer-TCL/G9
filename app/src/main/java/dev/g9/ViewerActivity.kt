@@ -116,12 +116,13 @@ class ViewerActivity : NineActivity() {
         status = TextView(this).apply {
             textSize = 14f
             gravity = Gravity.CENTER
-            setTextColor(Palette.GRAY_DIM)
-            setShadowLayer(4f, 0f, 0f, Palette.BLACK)
+            // On the black photo stage in either look.
+            setTextColor(0xFFCCCCCC.toInt())
+            setShadowLayer(4f, 0f, 0f, 0xFF000000.toInt())
         }
         details = TextView(this).apply {
             textSize = 13f
-            setTextColor(Palette.WHITE)
+            setTextColor(0xFFFFFFFF.toInt())
             setBackgroundColor(0xB3000000.toInt())
             setPadding(dp(Dimens.SIDE_PADDING_DP), dp(10), dp(Dimens.SIDE_PADDING_DP), dp(10))
             visibility = View.GONE
@@ -129,7 +130,7 @@ class ViewerActivity : NineActivity() {
         hintBar = HintBar(this)
         menuSheet = MenuSheet(this)
         val stage = FrameLayout(this).apply {
-            setBackgroundColor(Palette.BLACK)
+            setBackgroundColor(0xFF000000.toInt())
             val full = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             addView(image, full)
             addView(video, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))

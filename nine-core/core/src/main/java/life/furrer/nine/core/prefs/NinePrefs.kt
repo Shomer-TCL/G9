@@ -10,6 +10,7 @@ import life.furrer.nine.core.util.NumberFormat
  *  underlying file via [of]. */
 object NinePrefs {
     private const val KEY_USE_MONOSPACE_FONT = "use_monospace_font"
+    private const val KEY_LIGHT_THEME = "light_theme"
     private const val KEY_SHOW_HINT_BAR = "show_hint_bar"
     private const val KEY_NUMBER_FORMAT = "number_format"
 
@@ -25,6 +26,14 @@ object NinePrefs {
 
     /** The hint bar costs one row, and it can be turned off in Settings — only offered when
      *  [Nine.app]'s [life.furrer.nine.core.NineApp.hasHintBar] is true. */
+    /** The light look is the default in this build (see Palette.light). */
+    fun useLightTheme(context: Context): Boolean =
+        of(context).getBoolean(KEY_LIGHT_THEME, true)
+
+    fun setUseLightTheme(context: Context, value: Boolean) {
+        of(context).edit().putBoolean(KEY_LIGHT_THEME, value).apply()
+    }
+
     fun showHintBar(context: Context): Boolean =
         of(context).getBoolean(KEY_SHOW_HINT_BAR, true)
 

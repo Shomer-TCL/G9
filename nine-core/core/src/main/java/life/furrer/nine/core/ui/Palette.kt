@@ -2,16 +2,34 @@ package life.furrer.nine.core.ui
 
 import kotlin.math.roundToInt
 
-/** The all-black, dim-gray, pastel-accent color system every Nine app shares. */
+/** The colour system every Nine screen shares. The names are the original dark look's (BLACK is
+ *  the background, WHITE the main text); [light], on by default in this build, swaps every role
+ *  for a light look: warm paper background, near-black text and a soft blue focus bar, which
+ *  reads better than white-on-black on a small flip-phone screen in daylight. [NineActivity]
+ *  sets [light] from Settings → Theme before any view is built. */
 object Palette {
-    const val BLACK = 0xFF000000.toInt()
-    const val WHITE = 0xFFFFFFFF.toInt()
-    const val GRAY_DIM = 0xFF8A8A8A.toInt()
-    const val GRAY_MUTED = 0xFF666666.toInt()
-    const val GRAY_FAINT = 0xFF4D4D4D.toInt()
-    const val DIVIDER = 0xFF262626.toInt()
-    const val GREEN = 0xFF89E1A7.toInt()
-    const val RED = 0xFFCF6679.toInt()
+    @JvmStatic var light: Boolean = true
+
+    /** Background. */
+    val BLACK: Int get() = if (light) 0xFFF5F2EB.toInt() else 0xFF000000.toInt()
+    /** Main text, the selected row's text. */
+    val WHITE: Int get() = if (light) 0xFF141414.toInt() else 0xFFFFFFFF.toInt()
+    /** Unselected rows. */
+    val GRAY_DIM: Int get() = if (light) 0xFF3A3A3A.toInt() else 0xFF8A8A8A.toInt()
+    /** Secondary lines (a row's meta, a subtitle). */
+    val GRAY_MUTED: Int get() = if (light) 0xFF555555.toInt() else 0xFF666666.toInt()
+    /** Hints, headers, disabled rows. */
+    val GRAY_FAINT: Int get() = if (light) 0xFF676767.toInt() else 0xFF4D4D4D.toInt()
+    val DIVIDER: Int get() = if (light) 0xFFD6D0C4.toInt() else 0xFF262626.toInt()
+    val GREEN: Int get() = if (light) 0xFF17703D.toInt() else 0xFF89E1A7.toInt()
+    val RED: Int get() = if (light) 0xFFB3261E.toInt() else 0xFFCF6679.toInt()
+    /** The focused row's fill: a soft blue in the light look, none in the dark one (there the
+     *  focused row is lit white and underlined instead). */
+    val FOCUS_BG: Int get() = if (light) 0xFFC9DCF2.toInt() else 0x00000000
+    /** The focused row's text. */
+    val FOCUS_TEXT: Int get() = if (light) 0xFF0A2540.toInt() else 0xFFFFFFFF.toInt()
+    /** A thin bar at the focused row's left edge, so focus shows even on a washed-out screen. */
+    val ACCENT: Int get() = if (light) 0xFF2F6DB5.toInt() else 0xFFFFFFFF.toInt()
 
     private const val PASTEL_MAX_SATURATION = 0.45
     private const val PASTEL_LIGHTNESS = 0.72

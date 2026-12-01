@@ -93,7 +93,7 @@ class ColorPickerActivity : NineActivity() {
         // grid is always a fixed 6 rows, never taller than the screen in practice.
         captionView = TextView(this).apply {
             textSize = 17f
-            setTextColor(Color.WHITE)
+            setTextColor(Palette.WHITE)
             setPadding(dp(16), dp(10), dp(16), dp(8))
         }
 
@@ -193,7 +193,7 @@ class ColorPickerActivity : NineActivity() {
                 return@forEachIndexed
             }
             frame.visibility = View.VISIBLE
-            frame.setBackgroundColor(if (pickerFocus == PickerFocus.GRID && i == cursorIndex) Color.WHITE else Color.TRANSPARENT)
+            frame.setBackgroundColor(if (pickerFocus == PickerFocus.GRID && i == cursorIndex) Palette.WHITE else Color.TRANSPARENT)
             val swatch = cellSwatches[i]
             if (allowNone && i == 0) {
                 swatch.text = "×"
@@ -211,7 +211,7 @@ class ColorPickerActivity : NineActivity() {
             val padded = typedDigits.padEnd(9, '_')
             customRowView.text = "RGB: R:${padded.substring(0, 3)} G:${padded.substring(3, 6)} B:${padded.substring(6, 9)}"
             val selected = pickerFocus == PickerFocus.CUSTOM
-            customRowView.setTextColor(if (selected) Color.WHITE else Palette.GRAY_DIM)
+            customRowView.setTextColor(if (selected) Palette.WHITE else Palette.GRAY_DIM)
             val r = padded.substring(0, 3).toIntOrNull() ?: 0
             val g = padded.substring(3, 6).toIntOrNull() ?: 0
             val b = padded.substring(6, 9).toIntOrNull() ?: 0

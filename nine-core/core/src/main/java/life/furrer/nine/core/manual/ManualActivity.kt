@@ -42,12 +42,12 @@ class ManualActivity : NineActivity() {
         val titleView = TextView(this).apply {
             text = title
             textSize = Dimens.TITLE_SP
-            setTextColor(Color.WHITE)
+            setTextColor(Palette.WHITE)
             setPadding(ROW_SIDE_PADDING, 30, ROW_SIDE_PADDING, 20)
         }
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(Palette.BLACK)
             addView(titleView)
             if (page == PAGE_KEY_MAPPING) {
                 val keyColumnWidth = keyColumnWidth(surface.keyMap.map { it.keys })
@@ -70,7 +70,7 @@ class ManualActivity : NineActivity() {
         }
         setContentView(
             ScrollView(this).apply {
-                setBackgroundColor(Color.BLACK)
+                setBackgroundColor(Palette.BLACK)
                 addView(container)
             },
         )
@@ -97,7 +97,7 @@ class ManualActivity : NineActivity() {
 
     private fun keyTextView() = TextView(this).apply {
         textSize = Dimens.ROW_SP
-        setTextColor(Color.WHITE)
+        setTextColor(Palette.WHITE)
     }
 
     /** Wide enough that no single word of any key label has to break mid-word ("Reor / der"),

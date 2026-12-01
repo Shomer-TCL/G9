@@ -1,17 +1,23 @@
 package life.furrer.nine.core.ui
 
-import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.widget.TextView
 
-/** The suite's selection convention (white + underline vs. dim gray) for a plain single-line
- *  row. Rows with more than one styled element (calendar's bar/time/title) don't fit this and
- *  style themselves directly instead. */
+/** The suite's selection convention for a plain single-line row. Dark look: white + underline
+ *  vs. dim gray. Light look: dark text on a soft blue bar, bold, vs. plain dark gray. Rows with
+ *  more than one styled element style themselves directly instead. */
 fun TextView.applyRowSelectionStyle(selected: Boolean) {
-    setTextColor(if (selected) Color.WHITE else Palette.GRAY_DIM)
-    paintFlags = if (selected) {
-        paintFlags or Paint.UNDERLINE_TEXT_FLAG
+    setTextColor(if (selected) Palette.FOCUS_TEXT else Palette.GRAY_DIM)
+    if (Palette.light) {
+        setBackgroundColor(if (selected) Palette.FOCUS_BG else 0)
+        setTypeface(typeface, if (selected) Typeface.BOLD else Typeface.NORMAL)
+        paintFlags = paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
     } else {
-        paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
+        paintFlags = if (selected) {
+            paintFlags or Paint.UNDERLINE_TEXT_FLAG
+        } else {
+            paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
+        }
     }
 }

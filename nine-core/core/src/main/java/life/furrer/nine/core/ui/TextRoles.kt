@@ -16,7 +16,7 @@ fun TextView.applyRole(role: TextRole) {
     when (role) {
         TextRole.TITLE -> {
             textSize = Dimens.TITLE_SP
-            setTextColor(Color.WHITE)
+            setTextColor(Palette.WHITE)
         }
         TextRole.ROW -> {
             textSize = Dimens.ROW_SP

@@ -23,7 +23,7 @@ class ZoomImageView(context: Context) : ImageView(context) {
 
     init {
         scaleType = ScaleType.MATRIX
-        setBackgroundColor(Palette.BLACK)
+        setBackgroundColor(0xFF000000.toInt()) // photos always sit on black, in either look
         addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyMatrix() }
     }
 

@@ -31,4 +31,32 @@
     <style name="Theme.Nine.Dialog.Monospace" parent="Theme.Nine.Dialog">
         <item name="android:textViewStyle">@style/NineTextViewStyle.Monospace</item>
     </style>
+
+    <!-- The light look (Palette.light), the default in this build: warm paper background, dark
+         text. Chosen in Settings → Theme → Look. -->
+    <style name="Theme.Nine.Light" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/nine_paper</item>
+        <item name="android:statusBarColor">@color/nine_paper</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:textColorPrimary">@color/nine_ink</item>
+        <item name="android:colorAccent">@color/nine_accent</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="Theme.Nine.Light.Monospace" parent="Theme.Nine.Light">
+        <item name="android:textViewStyle">@style/NineTextViewStyle.Monospace</item>
+    </style>
+
+    <style name="Theme.Nine.Dialog.Light" parent="@android:style/Theme.Material.Light.Dialog.NoActionBar">
+        <item name="android:windowBackground">@color/nine_paper</item>
+        <item name="android:colorBackgroundFloating">@color/nine_paper</item>
+        <item name="android:textColorPrimary">@color/nine_ink</item>
+        <item name="android:textColorSecondary">#FF3A3A3A</item>
+        <item name="android:colorAccent">@color/nine_accent</item>
+    </style>
+
+    <style name="Theme.Nine.Dialog.Light.Monospace" parent="Theme.Nine.Dialog.Light">
+        <item name="android:textViewStyle">@style/NineTextViewStyle.Monospace</item>
+    </style>
 </resources>

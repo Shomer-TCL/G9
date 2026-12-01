@@ -110,6 +110,18 @@ abstract class NineSettingsActivity : NineActivity() {
 
     private fun buildThemeSection(scope: SectionScope) {
         scope.toggle(
+            label = "Look",
+            get = { NinePrefs.useLightTheme(this) },
+            set = { value ->
+                NinePrefs.setUseLightTheme(this, value)
+                // Every colour is read while views are built, so rebuild this screen; the
+                // others pick it up when they are next opened.
+                recreate()
+            },
+            on = "light",
+            off = "dark",
+        )
+        scope.toggle(
             label = "Font",
             get = { NinePrefs.useMonospaceFont(this) },
             set = { value ->

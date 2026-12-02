@@ -13,11 +13,11 @@ if (hasKeystore) keystorePropertiesFile.inputStream().use { keystoreProperties.l
 // reading, list rows and zoomable picture with TG9's "send photo or video" screen through :kit
 // (nine-core/kit, copied into this repo).
 android {
-    namespace = "dev.g9"
+    namespace = "com.shomer.gallery"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.ninetailsflip.g9"
+        applicationId = "com.shomer.gallery"
         minSdk = 29
         targetSdk = 34
         versionCode = 5

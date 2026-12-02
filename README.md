@@ -1,84 +1,68 @@
-# G9 — Gallery on 9 keys
+# Shomer Gallery
 
-A gallery for Android phones with a keypad and no touchscreen.
+The photo and video gallery of the Shomer ROM for the TCL Flip 2 (4058G,
+Android 11, 240x320 screen, D-pad and soft keys, no touch screen).
 
-[![Build](https://github.com/NineTailsFlip/g9/actions/workflows/build.yml/badge.svg)](https://github.com/NineTailsFlip/g9/actions/workflows/build.yml)
-[![Release](https://img.shields.io/github/v/release/NineTailsFlip/g9)](https://github.com/NineTailsFlip/g9/releases/latest)
-[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
+Package name: `com.shomer.gallery`
 
-G9 uses the look and the keys of the [Nine suite](https://git.sr.ht/~timofurrer/nine) (L9, C9,
-P9, M9): one column on black, a numbered `*` menu and a hint bar. It is a sister app of
-[TG9](https://github.com/NineTailsFlip/tg9), Telegram on 9 keys, and part of
-[NineTailsFlip](https://github.com/NineTailsFlip).
+It is a modified version of [G9](https://github.com/NineTailsFlip/g9) by
+NineTailsFlip, which uses the look and keys of Timo Furrer's
+[Nine suite](https://git.sr.ht/~timofurrer/nine).
 
-## Features
+## What it does
 
-- Every photo and video, newest first under day headers; each row shows a thumbnail, the time,
-  the folder, size and dimensions. The list follows MediaStore live, so a photo you just took
-  appears without leaving the screen.
-- Folders (Camera, Screenshots, Download, TG9…), most recently added-to first, then the trash.
-- Full screen: photos zoom and pan; videos play and seek; GIFs and animated WebP play;
-  details (name, date, size, folder, path).
-- Mark items (or a whole day) to share them or move them to the trash.
-- Nothing is deleted outright: items go to Android's trash for 30 days, and Android asks every
-  time. Restore from the trash, or delete for good.
-- Opens photos and videos other apps hand over, and registers as the phone's gallery.
-- Updates from GitHub Releases through the phone's Settings → Updates.
+- Every photo and video, newest first under day headers; each row shows a
+  thumbnail, the time, the folder, size and dimensions. The list follows
+  MediaStore live.
+- Folders, most recently added-to first, and the trash.
+- Full screen: photos zoom and pan; videos play, pause and seek; GIFs and
+  animated WebP play; details (name, date, size, folder, path); slideshow.
+- Mark items (or a whole day) to share, copy, move, trash or delete them.
+- Rotate, edit (crop, make square, flip; save as a copy or over the original),
+  rename, copy to / move to a folder, set as wallpaper (home, lock or both).
+- Android 11 and later: items go to Android's trash and can be restored.
+  Android 10 has no trash, so delete is for good after a confirm.
+- Opens photos and videos other apps hand over, and registers as the phone's
+  gallery.
+- Light look by default (dark look in Settings).
+- No Internet permission and no update checker.
 
-## Installation
+## Keys
 
-Download the APK from [Releases](https://github.com/NineTailsFlip/g9/releases/latest) and
-install it. After that, new releases come through the phone's Settings → Updates, which updates
-every Nine app from one place; G9 itself doesn't check for updates.
+| Key | What it does |
+|---|---|
+| D-pad | Move in lists; in full screen, previous / next item, or pan when zoomed |
+| OK | Open / choose |
+| Left soft key (or Menu) | The menu for the current screen: every action is there |
+| Right soft key (or Back) | Back |
 
-## Usage
+## Build
 
-| Key | In the list | Full screen |
-|---|---|---|
-| Up / Down | Move | Previous / next item |
-| Left / Right | Previous / next day | Video: seek 10 s; photo: pan |
-| OK | Open full screen | Photo: zoom; video: play / pause |
-| `#` | Mark the item | Details |
-| `0` | Folders and trash | — |
-| `*` | Menu: mark this day, share, trash, settings | Menu |
+Requirements: JDK 17+, Android SDK (compileSdk 36).
 
-The full key map is in the app: Settings → About → Key mapping.
-
-## Building
-
-Requirements: JDK 17+, Android SDK (platform 34, build-tools 34).
-
-```bash
-git clone --recursive https://github.com/NineTailsFlip/g9.git
-cd g9
-echo "sdk.dir=$HOME/Library/Android/sdk" > local.properties
+```sh
 ./gradlew :app:assembleDebug
 ```
 
-The APK (about 3 MB) is `app/build/outputs/apk/debug/app-debug.apk`. Tests:
-`./gradlew testDebugUnitTest`.
-
-Releases are built by GitHub Actions from a `v<versionName>` tag — see
-[RELEASING.md](https://github.com/NineTailsFlip/.github/blob/main/RELEASING.md).
+The APK is `app/build/outputs/apk/debug/app-debug.apk`. `:app:assembleRelease`
+(R8 minified) writes `app/build/outputs/apk/release/app-release.apk`, signed
+with the key in `app/keystore.properties` if that file exists, otherwise with
+the debug key.
 
 ## Project structure
 
 | Path | What's there |
 |---|---|
-| `app/` | G9 itself (`dev.g9`): the list (`BrowseActivity`), folders, the full-screen viewer, sharing and the trash (`Actions`) |
-| `nine-core/` | Git submodule: [nine-core](https://github.com/NineTailsFlip/nine-core) — the Nine suite's `core/`, the gallery `kit/` shared with TG9, and `update/` (the look chosen in the phone's first-time setup). After a change there: `git -C nine-core pull` and commit the pointer |
+| `app/` | The gallery (`com.shomer.gallery`) |
+| `nine-core/core/` | The Nine suite's UI core (`life.furrer.nine.core`), copied from [nine-core](https://github.com/NineTailsFlip/nine-core) with Shomer changes (light look, soft keys, menu without numbers) |
+| `nine-core/kit/` | The MediaStore gallery kit (`dev.g9.kit`) from nine-core, with Android 10 storage support added |
 
-## Requirements and limitations
+## Credits
 
-- Android 14+ (minSdk 34), as the Nine suite.
-- Not done yet: rotating or editing photos, setting a wallpaper, search.
-
-## Contributing
-
-Issues and pull requests are welcome; see
-[CONTRIBUTING](https://github.com/NineTailsFlip/.github/blob/main/CONTRIBUTING.md).
+- [G9](https://github.com/NineTailsFlip/g9) and [nine-core](https://github.com/NineTailsFlip/nine-core), NineTailsFlip (Mark Zelinski)
+- [Nine suite](https://git.sr.ht/~timofurrer/nine), Timo Furrer (`nine-core/core/`)
 
 ## License
 
-GPL-3.0-or-later — see [LICENSE](LICENSE). It includes the Nine suite's `core/`, which is
-GPL-3.0.
+GPL-3.0-or-later, see [LICENSE](LICENSE). `nine-core/core/` comes from the
+Nine suite, which is GPL-3.0. See also [NOTICE](NOTICE).

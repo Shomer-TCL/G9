@@ -1,4 +1,4 @@
-package dev.g9
+package com.shomer.gallery
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

@@ -1,4 +1,4 @@
-package dev.g9
+package com.shomer.gallery
 
 import android.content.Intent
 import dev.g9.kit.GalleryItem

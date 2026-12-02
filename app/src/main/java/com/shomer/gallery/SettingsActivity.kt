@@ -1,4 +1,4 @@
-package dev.g9
+package com.shomer.gallery
 
 import life.furrer.nine.core.NineSurface
 import life.furrer.nine.core.settings.NineSettingsActivity

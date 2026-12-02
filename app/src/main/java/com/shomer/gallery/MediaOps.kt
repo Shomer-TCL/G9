@@ -1,4 +1,4 @@
-package dev.g9
+package com.shomer.gallery
 
 import android.app.WallpaperManager
 import android.content.ContentValues

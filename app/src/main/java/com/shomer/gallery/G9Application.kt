@@ -1,4 +1,4 @@
-package dev.g9
+package com.shomer.gallery
 
 import android.app.Application
 import life.furrer.nine.core.KeyHelp

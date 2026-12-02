@@ -1,4 +1,4 @@
-package dev.g9
+package com.shomer.gallery
 
 import android.content.Context
 import android.os.Bundle

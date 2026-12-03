@@ -20,8 +20,8 @@ android {
         applicationId = "com.shomer.gallery"
         minSdk = 29
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.1.5-modern1"
+        versionCode = 7
+        versionName = "0.1.6-modern1"
     }
 
     if (hasKeystore) {
@@ -37,8 +37,10 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // Not shrunk: R8 dropped code the app needs at run time is a crash risk nobody has
+            // checked on a phone yet, so ship the full code until a shrunk build is tested.
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // As TG9: a release build is much faster on a keypad phone than a debug one, and the
             // debug key lets it install over a debug build.

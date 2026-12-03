@@ -18,6 +18,8 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.VideoView
+import com.shomer.gallery.dpad.OkHold
+import com.shomer.gallery.dpad.isOk
 import dev.g9.kit.Format
 import dev.g9.kit.GalleryItem
 import dev.g9.kit.GalleryStore
@@ -81,6 +83,7 @@ class ViewerActivity : NineActivity() {
     private lateinit var hintBar: HintBar
     private lateinit var menuSheet: MenuSheet
     private lateinit var renameBox: RenameBox
+    private val okHold = OkHold()
     private lateinit var fileMenu: FileMenu
 
     private var slideshowOn = false
@@ -367,11 +370,20 @@ class ViewerActivity : NineActivity() {
     /** Only moving, play/pause and going back have keys; the rest is in the menu (the left soft
      *  key, which NineActivity turns into MENU). */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        // After a held OK opened the menu, its further repeats must not choose a row there.
+        if (isOk(keyCode) && okHold.swallows(event)) return true
         if (menuSheet.handleKeyDown(keyCode, event)) return true
         if (renameBox.isOpen) return super.onKeyDown(keyCode, event)
+        if (isOk(keyCode)) {
+            // OK acts on release (onKeyUp); held, it opens the menu, also while a video plays.
+            if (okHold.down(event)) {
+                openMenu()
+                updateHint()
+            }
+            return true
+        }
         val panStep = image.panStep()
         when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (videoReady) togglePlay() else if (event.repeatCount == 0) openMenu()
             KeyEvent.KEYCODE_MENU -> if (event.repeatCount == 0) openMenu()
             KeyEvent.KEYCODE_DPAD_LEFT -> if (image.isZoomed) image.pan(panStep, 0f) else step(-1)
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (image.isZoomed) image.pan(-panStep, 0f) else step(1)
@@ -388,6 +400,16 @@ class ViewerActivity : NineActivity() {
             else -> return super.onKeyDown(keyCode, event)
         }
         updateHint()
+        return true
+    }
+
+    /** A short OK plays or pauses a video, and opens the menu on anything else. */
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (!isOk(keyCode)) return super.onKeyUp(keyCode, event)
+        if (okHold.up(event) && !menuSheet.isShowing && !renameBox.isOpen) {
+            if (videoReady) togglePlay() else openMenu()
+            updateHint()
+        }
         return true
     }
 

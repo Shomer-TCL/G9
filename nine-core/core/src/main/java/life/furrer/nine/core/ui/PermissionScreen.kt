@@ -72,7 +72,7 @@ class PermissionScreen(context: Context) : FrameLayout(context) {
     fun handleKeyDown(keyCode: Int): Boolean {
         if (!isShowing) return false
         when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> onGrant()
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> onGrant()
             KeyEvent.KEYCODE_BACK -> onLeave()
         }
         return true

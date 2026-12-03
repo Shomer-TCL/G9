@@ -12,6 +12,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.shomer.gallery.dpad.isOk
 import dev.g9.kit.GalleryItem
 import dev.g9.kit.GalleryStore
 import life.furrer.nine.core.ui.MenuItem
@@ -121,6 +122,7 @@ class FileMenu(
 class RenameBox(context: Context, private val menuSheet: MenuSheet) : FrameLayout(context) {
 
     private var onSave: ((String) -> Unit)? = null
+    private var okPressed = false
 
     private val field = object : EditText(context) {
         override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean {
@@ -172,6 +174,7 @@ class RenameBox(context: Context, private val menuSheet: MenuSheet) : FrameLayou
 
     fun open(start: String, onSave: (String) -> Unit) {
         this.onSave = onSave
+        okPressed = false
         field.setText(start)
         field.setSelection(start.length)
         visibility = View.VISIBLE
@@ -214,11 +217,14 @@ class RenameBox(context: Context, private val menuSheet: MenuSheet) : FrameLayou
      *  go on to the box itself. @return true if handled. */
     fun intercept(event: KeyEvent): Boolean {
         if (!isOpen) return false
+        if (isOk(event.keyCode)) {
+            // Saves on release, but only for a press made in the box: the UP left over from
+            // choosing "Rename" on the menu (which acts on DOWN) must not save at once.
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) okPressed = true
+            if (event.action == KeyEvent.ACTION_UP && okPressed && !event.isCanceled) save()
+            return true
+        }
         when (event.keyCode) {
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                if (event.action == KeyEvent.ACTION_UP) save()
-                return true
-            }
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SOFT_LEFT -> {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                     menuSheet.show(listOf(MenuItem("Save") { save() }, MenuItem("Cancel") { close() }))

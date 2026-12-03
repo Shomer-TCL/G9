@@ -267,7 +267,7 @@ abstract class NineSettingsActivity : NineActivity() {
                 render()
                 return true
             }
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                 val spec = rowSpecs[selectedIndex]
                 val onSelect = spec.onSelect
                 if (onSelect != null) onSelect() else spec.adjust(1)

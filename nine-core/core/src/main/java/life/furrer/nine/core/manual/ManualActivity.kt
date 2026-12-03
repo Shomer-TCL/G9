@@ -16,9 +16,12 @@ import life.furrer.nine.core.Nine
 import life.furrer.nine.core.ui.Dimens
 import life.furrer.nine.core.ui.NineActivity
 import life.furrer.nine.core.ui.Palette
+import life.furrer.nine.core.ui.dp
 
 private const val ROW_SIDE_PADDING = 28
 private const val KEY_COLUMN_WIDTH = 170
+/** How far one Up/Down press moves the page (Shomer D-pad layer). */
+private const val PAGE_STEP_DP = 60
 
 /** Read-only scrollable text screen used for all three Manual pages (Intro, Key mapping, About)
  *  — the content differs per app/surface, the chrome (title + body + Back-to-close) doesn't, so
@@ -27,6 +30,8 @@ private const val KEY_COLUMN_WIDTH = 170
  *  [Nine.app] plus [android.content.pm.PackageInfo], which is exactly why every app's About page
  *  matches — no app supplies its own About content. */
 class ManualActivity : NineActivity() {
+
+    private lateinit var scroll: ScrollView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,12 +73,11 @@ class ManualActivity : NineActivity() {
                 )
             }
         }
-        setContentView(
-            ScrollView(this).apply {
-                setBackgroundColor(Palette.BLACK)
-                addView(container)
-            },
-        )
+        scroll = ScrollView(this).apply {
+            setBackgroundColor(Palette.BLACK)
+            addView(container)
+        }
+        setContentView(scroll)
     }
 
     /** One row: a fixed-width key-combo column and a wrapping description column, aligned like a
@@ -110,6 +114,18 @@ class ManualActivity : NineActivity() {
             ?.let { kotlin.math.ceil(it).toInt() + 1 } ?: 0
         val cap = resources.displayMetrics.widthPixels / 2
         return widestWord.coerceAtLeast(KEY_COLUMN_WIDTH).coerceAtMost(cap)
+    }
+
+    /** Up/Down move the page a short fixed step (the page has nothing to focus), instead of
+     *  ScrollView's own half-screen jump; ScrollView.scrollTo keeps it inside top and bottom. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val direction = when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> -1
+            KeyEvent.KEYCODE_DPAD_DOWN -> 1
+            else -> return super.dispatchKeyEvent(event)
+        }
+        if (event.action == KeyEvent.ACTION_DOWN) scroll.scrollBy(0, direction * dp(PAGE_STEP_DP))
+        return true
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {

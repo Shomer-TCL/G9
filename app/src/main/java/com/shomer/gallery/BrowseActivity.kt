@@ -11,6 +11,8 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.shomer.gallery.dpad.OkHold
+import com.shomer.gallery.dpad.isOk
 import dev.g9.kit.GalleryItem
 import dev.g9.kit.GalleryMarks
 import dev.g9.kit.GalleryRow
@@ -65,6 +67,7 @@ class BrowseActivity : NineActivity() {
     private lateinit var watcher: ProviderWatcher
 
     private lateinit var renameBox: RenameBox
+    private val okHold = OkHold()
     private lateinit var fileMenu: FileMenu
 
     private val reloader = Reloader(background = { scope.load(applicationContext) }, onResult = ::onLoaded)
@@ -265,13 +268,22 @@ class BrowseActivity : NineActivity() {
     /** Only moving, opening and going back have keys; everything else is in the menu (the left
      *  soft key, which NineActivity turns into MENU). */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        // After a held OK opened the menu, its further repeats must not choose a row there.
+        if (isOk(keyCode) && okHold.swallows(event)) return true
         if (permissionScreen.handleKeyDown(keyCode)) return true
         if (menuSheet.handleKeyDown(keyCode, event)) return true
         if (renameBox.isOpen) return super.onKeyDown(keyCode, event)
+        if (isOk(keyCode)) {
+            // OK opens on release (onKeyUp); held, it opens the menu for the selected picture.
+            if (okHold.down(event)) {
+                openMenu()
+                render()
+            }
+            return true
+        }
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> rowListView.moveSelection(-1)
             KeyEvent.KEYCODE_DPAD_DOWN -> rowListView.moveSelection(1)
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> selectedItem()?.let { openViewer(it) }
             KeyEvent.KEYCODE_MENU -> if (event.repeatCount == 0) openMenu()
             KeyEvent.KEYCODE_BACK -> if (marks.size > 0) {
                 marks.clear()
@@ -282,6 +294,15 @@ class BrowseActivity : NineActivity() {
             else -> return super.onKeyDown(keyCode, event)
         }
         render()
+        return true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (!isOk(keyCode)) return super.onKeyUp(keyCode, event)
+        if (okHold.up(event) && !menuSheet.isShowing && !renameBox.isOpen) {
+            selectedItem()?.let { openViewer(it) }
+            render()
+        }
         return true
     }
 

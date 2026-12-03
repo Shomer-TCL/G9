@@ -15,6 +15,8 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.shomer.gallery.dpad.OkHold
+import com.shomer.gallery.dpad.isOk
 import dev.g9.kit.GalleryItem
 import dev.g9.kit.GalleryStore
 import life.furrer.nine.core.ui.HintBar
@@ -46,6 +48,7 @@ class EditActivity : NineActivity() {
     private var crop: RectF? = null
     private var sizing = false
     private var busy = false
+    private val okHold = OkHold()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -107,10 +110,17 @@ class EditActivity : NineActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        // After a held OK opened the menu, its further repeats must not choose a row there.
+        if (isOk(keyCode) && okHold.swallows(event)) return true
         if (menuSheet.handleKeyDown(keyCode, event)) return true
         if (busy) return true
+        if (isOk(keyCode)) {
+            // OK opens the menu on release (onKeyUp), or as soon as it is held.
+            if (okHold.down(event)) openMenu()
+            return true
+        }
         when (keyCode) {
-            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (event.repeatCount == 0) openMenu()
+            KeyEvent.KEYCODE_MENU -> if (event.repeatCount == 0) openMenu()
             KeyEvent.KEYCODE_DPAD_LEFT -> nudge(-1, 0)
             KeyEvent.KEYCODE_DPAD_RIGHT -> nudge(1, 0)
             KeyEvent.KEYCODE_DPAD_UP -> nudge(0, -1)
@@ -118,6 +128,12 @@ class EditActivity : NineActivity() {
             KeyEvent.KEYCODE_BACK -> leave()
             else -> return super.onKeyDown(keyCode, event)
         }
+        return true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (!isOk(keyCode)) return super.onKeyUp(keyCode, event)
+        if (okHold.up(event) && !menuSheet.isShowing && !busy) openMenu()
         return true
     }
 

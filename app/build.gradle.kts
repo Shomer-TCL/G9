@@ -20,8 +20,8 @@ android {
         applicationId = "com.shomer.gallery"
         minSdk = 29
         targetSdk = 34
-        versionCode = 5
-        versionName = "0.1.4-shomer1"
+        versionCode = 6
+        versionName = "0.1.5-modern1"
     }
 
     if (hasKeystore) {

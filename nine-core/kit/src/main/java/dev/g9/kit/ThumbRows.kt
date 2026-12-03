@@ -101,8 +101,8 @@ class ThumbRowView(context: Context) : LinearLayout(context) {
         )
         // The light look fills the focused row with a soft blue bar and bolds its title, so focus
         // is plain even at arm's length; the dark look keeps the original brighter-title cue.
-        row.setBackgroundColor(if (selected) Palette.FOCUS_BG else 0)
-        if (Palette.light) title.setTypeface(title.typeface, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+        Palette.focusBackground(row, selected)
+        title.setTypeface(title.typeface, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
         meta.text = metaText
     }
 

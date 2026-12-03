@@ -1,7 +1,8 @@
 <resources>
     <style name="Theme.Nine" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@android:color/black</item>
-        <item name="android:statusBarColor">@android:color/black</item>
+        <item name="android:windowBackground">@color/shomer_bg</item>
+        <item name="android:statusBarColor">@color/shomer_bg</item>
+        <item name="android:colorAccent">@color/shomer_accent</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:stateListAnimator">@null</item>
     </style>
@@ -9,11 +10,11 @@
     <!-- Matches the app's own black background + white/dim-gray text convention, instead of the
          default Material dark dialog's gray card and teal accent. Used for every AlertDialog. -->
     <style name="Theme.Nine.Dialog" parent="@android:style/Theme.Material.Dialog.NoActionBar">
-        <item name="android:windowBackground">@android:color/black</item>
-        <item name="android:colorBackgroundFloating">@android:color/black</item>
-        <item name="android:textColorPrimary">@android:color/white</item>
-        <item name="android:textColorSecondary">#FF8A8A8A</item>
-        <item name="android:colorAccent">@android:color/white</item>
+        <item name="android:windowBackground">@color/shomer_surface</item>
+        <item name="android:colorBackgroundFloating">@color/shomer_surface</item>
+        <item name="android:textColorPrimary">@color/shomer_fg</item>
+        <item name="android:textColorSecondary">@color/shomer_dim</item>
+        <item name="android:colorAccent">@color/shomer_accent</item>
     </style>
 
     <!-- Overrides the default style every plain TextView picks up (via the theme's

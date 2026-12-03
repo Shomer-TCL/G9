@@ -1,9 +1,11 @@
 package life.furrer.nine.core.ui
 
+import android.graphics.drawable.GradientDrawable
+import android.view.View
 import kotlin.math.roundToInt
 
 /** The colour system every Nine screen shares. The names are the original dark look's (BLACK is
- *  the background, WHITE the main text); [light], on by default in this build, swaps every role
+ *  the background, WHITE the main text); [light] (off by default since modern-1, which uses the Shomer slate palette) swaps every role
  *  for a light look: warm paper background, near-black text and a soft blue focus bar, which
  *  reads better than white-on-black on a small flip-phone screen in daylight. [NineActivity]
  *  sets [light] from Settings → Theme before any view is built. */
@@ -11,25 +13,38 @@ object Palette {
     @JvmStatic var light: Boolean = true
 
     /** Background. */
-    val BLACK: Int get() = if (light) 0xFFF5F2EB.toInt() else 0xFF000000.toInt()
+    val BLACK: Int get() = if (light) 0xFFF5F2EB.toInt() else 0xFF0B0E13.toInt()
     /** Main text, the selected row's text. */
-    val WHITE: Int get() = if (light) 0xFF141414.toInt() else 0xFFFFFFFF.toInt()
+    val WHITE: Int get() = if (light) 0xFF141414.toInt() else 0xFFF2F4F7.toInt()
     /** Unselected rows. */
-    val GRAY_DIM: Int get() = if (light) 0xFF3A3A3A.toInt() else 0xFF8A8A8A.toInt()
+    val GRAY_DIM: Int get() = if (light) 0xFF3A3A3A.toInt() else 0xFFD0D6DE.toInt()
     /** Secondary lines (a row's meta, a subtitle). */
-    val GRAY_MUTED: Int get() = if (light) 0xFF555555.toInt() else 0xFF666666.toInt()
+    val GRAY_MUTED: Int get() = if (light) 0xFF555555.toInt() else 0xFF9AA4B2.toInt()
     /** Hints, headers, disabled rows. */
-    val GRAY_FAINT: Int get() = if (light) 0xFF676767.toInt() else 0xFF4D4D4D.toInt()
-    val DIVIDER: Int get() = if (light) 0xFFD6D0C4.toInt() else 0xFF262626.toInt()
+    val GRAY_FAINT: Int get() = if (light) 0xFF676767.toInt() else 0xFF6B7480.toInt()
+    val DIVIDER: Int get() = if (light) 0xFFD6D0C4.toInt() else 0xFF2A313C.toInt()
     val GREEN: Int get() = if (light) 0xFF17703D.toInt() else 0xFF89E1A7.toInt()
     val RED: Int get() = if (light) 0xFFB3261E.toInt() else 0xFFCF6679.toInt()
     /** The focused row's fill: a soft blue in the light look, none in the dark one (there the
      *  focused row is lit white and underlined instead). */
-    val FOCUS_BG: Int get() = if (light) 0xFFC9DCF2.toInt() else 0x00000000
+    val FOCUS_BG: Int get() = if (light) 0xFFC9DCF2.toInt() else 0xFF1E2A3C.toInt()
     /** The focused row's text. */
     val FOCUS_TEXT: Int get() = if (light) 0xFF0A2540.toInt() else 0xFFFFFFFF.toInt()
     /** A thin bar at the focused row's left edge, so focus shows even on a washed-out screen. */
-    val ACCENT: Int get() = if (light) 0xFF2F6DB5.toInt() else 0xFFFFFFFF.toInt()
+    val ACCENT: Int get() = if (light) 0xFF2F6DB5.toInt() else 0xFF3D8BFF.toInt()
+
+    /** Shomer modern look (modern-1): the dark look uses the store palette (slate background,
+     *  blue accent). Focus is a rounded, lighter fill with a 2dp blue outline. */
+    @JvmStatic
+    fun focusBackground(view: View, selected: Boolean) {
+        if (!selected) { view.background = null; return }
+        val d = view.resources.displayMetrics.density
+        view.background = GradientDrawable().apply {
+            cornerRadius = 10 * d
+            setColor(FOCUS_BG)
+            if (!light) setStroke((2 * d).roundToInt(), ACCENT)
+        }
+    }
 
     private const val PASTEL_MAX_SATURATION = 0.45
     private const val PASTEL_LIGHTNESS = 0.72

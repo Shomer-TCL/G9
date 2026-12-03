@@ -11,6 +11,7 @@ import life.furrer.nine.core.util.NumberFormat
 object NinePrefs {
     private const val KEY_USE_MONOSPACE_FONT = "use_monospace_font"
     private const val KEY_LIGHT_THEME = "light_theme"
+    private const val KEY_MODERN_APPLIED = "shomer_modern_applied"
     private const val KEY_SHOW_HINT_BAR = "show_hint_bar"
     private const val KEY_NUMBER_FORMAT = "number_format"
 
@@ -26,9 +27,16 @@ object NinePrefs {
 
     /** The hint bar costs one row, and it can be turned off in Settings — only offered when
      *  [Nine.app]'s [life.furrer.nine.core.NineApp.hasHintBar] is true. */
-    /** The light look is the default in this build (see Palette.light). */
-    fun useLightTheme(context: Context): Boolean =
-        of(context).getBoolean(KEY_LIGHT_THEME, true)
+    /** The Shomer modern (dark) look is the default from modern-1; an install that had the old
+     *  light default is switched once, and Settings → Theme → Look still offers light. */
+    fun useLightTheme(context: Context): Boolean {
+        val p = of(context)
+        if (!p.getBoolean(KEY_MODERN_APPLIED, false)) {
+            p.edit().putBoolean(KEY_LIGHT_THEME, false).putBoolean(KEY_MODERN_APPLIED, true).apply()
+            return false
+        }
+        return p.getBoolean(KEY_LIGHT_THEME, false)
+    }
 
     fun setUseLightTheme(context: Context, value: Boolean) {
         of(context).edit().putBoolean(KEY_LIGHT_THEME, value).apply()

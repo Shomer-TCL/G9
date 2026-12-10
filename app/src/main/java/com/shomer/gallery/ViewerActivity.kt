@@ -1,11 +1,14 @@
 package com.shomer.gallery
 
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
+import android.os.OperationCanceledException
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
@@ -41,6 +44,7 @@ import life.furrer.nine.core.ui.dp
 
 private const val SEEK_MS = 10_000
 private const val TICK_MS = 500L
+private const val EXTERNAL_OPEN_ERROR = "Can't open this file. Try opening it again from the original app."
 
 /** One photo or video full screen on black.
  *
@@ -68,6 +72,7 @@ class ViewerActivity : NineActivity() {
 
     private val main = Handler(Looper.getMainLooper())
     private val decoder = Executors.newSingleThreadExecutor()
+    private val externalMetadataCancellation = CancellationSignal()
 
     private var scope: Scope = Scope.All
     private var items: List<GalleryItem> = emptyList()
@@ -121,7 +126,7 @@ class ViewerActivity : NineActivity() {
                 videoReady = false
                 visibility = View.GONE
                 image.visibility = View.VISIBLE
-                showStatus("Can't play this video on this phone")
+                showStatus(if (shown is Shown.External) EXTERNAL_OPEN_ERROR else "Can't play this video on this phone")
                 updateHint()
                 true
             }
@@ -168,8 +173,16 @@ class ViewerActivity : NineActivity() {
             },
         )
 
-        val external = intent.data.takeIf { intent.action == Intent.ACTION_VIEW }
-        if (external != null) openExternal(external) else openFromList(Scope.from(intent), intent.getLongExtra(EXTRA_ITEM_ID, 0L))
+        if (intent.action == Intent.ACTION_VIEW) {
+            val uri = intent.data
+            if (uri != null && uri.scheme == ContentResolver.SCHEME_CONTENT) openExternal(uri)
+            else {
+                showStatus(EXTERNAL_OPEN_ERROR)
+                updateHint()
+            }
+        } else {
+            openFromList(Scope.from(intent), intent.getLongExtra(EXTRA_ITEM_ID, 0L))
+        }
     }
 
     override fun onPause() {
@@ -183,6 +196,7 @@ class ViewerActivity : NineActivity() {
     override fun onDestroy() {
         super.onDestroy()
         main.removeCallbacks(ticker)
+        externalMetadataCancellation.cancel()
         decoder.shutdownNow()
         video.stopPlayback()
     }
@@ -217,18 +231,54 @@ class ViewerActivity : NineActivity() {
     }
 
     private fun openExternal(uri: Uri) {
-        val type = intent.type ?: contentResolver.getType(uri).orEmpty()
-        var name = uri.lastPathSegment.orEmpty()
-        var size = 0L
-        runCatching {
-            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
-                if (c.moveToFirst()) {
-                    c.getString(0)?.let { name = it }
-                    size = c.getLong(1)
+        showStatus("Loading…")
+        updateHint()
+        val suppliedType = intent.type
+        decoder.execute {
+            val external = try {
+                val type = suppliedType ?: optionalExternalMetadata { contentResolver.getType(uri) }.orEmpty()
+                var name = uri.lastPathSegment.orEmpty()
+                var size = 0L
+                optionalExternalMetadata<Unit> {
+                    contentResolver.query(
+                        uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                        null, null, null, externalMetadataCancellation,
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                            if (nameIndex >= 0) cursor.getString(nameIndex)?.let { name = it }
+                            if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) size = cursor.getLong(sizeIndex)
+                        }
+                        Unit
+                    }
+                }
+                Shown.External(uri, type.startsWith("video/", ignoreCase = true), type, name, size)
+            } catch (_: OperationCanceledException) {
+                return@execute
+            } catch (_: SecurityException) {
+                null
+            }
+            main.post {
+                if (isDestroyed || isFinishing) return@post
+                if (external != null) show(external) else {
+                    showStatus(EXTERNAL_OPEN_ERROR)
+                    updateHint()
                 }
             }
         }
-        show(Shown.External(uri, type.startsWith("video/"), type, name, size))
+    }
+
+    /** Metadata columns are optional; inability to read them need not prevent viewing the file. */
+    private inline fun <T> optionalExternalMetadata(read: () -> T?): T? = try {
+        externalMetadataCancellation.throwIfCanceled()
+        read()
+    } catch (e: SecurityException) {
+        throw e
+    } catch (e: OperationCanceledException) {
+        throw e
+    } catch (_: RuntimeException) {
+        null
     }
 
     private fun showAt(at: Int) {
@@ -250,7 +300,12 @@ class ViewerActivity : NineActivity() {
             loadStill(next) { GalleryStore.thumbnail(applicationContext, next.uri, longestSide())?.let { android.graphics.drawable.BitmapDrawable(resources, it) } }
             showStatus(null)
             video.visibility = View.VISIBLE
-            video.setVideoURI(next.uri)
+            try {
+                video.setVideoURI(next.uri)
+            } catch (_: SecurityException) {
+                video.visibility = View.GONE
+                showStatus(if (next is Shown.External) EXTERNAL_OPEN_ERROR else "Can't play this video on this phone")
+            }
         } else {
             showStatus(null)
             loadStill(next) { GalleryStore.decodeForViewing(applicationContext, next.uri, longestSide() * 2) }
@@ -264,7 +319,7 @@ class ViewerActivity : NineActivity() {
             main.post {
                 if (isDestroyed || shown != forShown || videoReady) return@post
                 if (picture == null) {
-                    if (!forShown.isVideo) showStatus("Can't open this picture")
+                    if (!forShown.isVideo) showStatus(if (forShown is Shown.External) EXTERNAL_OPEN_ERROR else "Can't open this picture")
                 } else {
                     image.show(picture)
                 }

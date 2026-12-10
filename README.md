@@ -41,13 +41,20 @@ NineTailsFlip, which uses the look and keys of Timo Furrer's
 Requirements: JDK 17+, Android SDK (compileSdk 36).
 
 ```sh
-./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-The APK is `app/build/outputs/apk/debug/app-debug.apk`. `:app:assembleRelease`
-(R8 minified) writes `app/build/outputs/apk/release/app-release.apk`, signed
-with the key in `app/keystore.properties` if that file exists, otherwise with
-the debug key.
+The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. The optional
+GitHub Actions **Android checks** workflow runs the same checks on manual
+dispatch; it has read-only repository access and does not sign or publish releases.
+
+`:app:assembleRelease` writes `app/build/outputs/apk/release/app-release.apk`.
+R8 minification and resource shrinking are both disabled. The build uses the
+key in `app/keystore.properties` when present and otherwise uses a debug key
+for local testing only. Before distributing a release, use the intended
+release key and verify the APK with `apksigner verify --print-certs`, checking
+the signing certificate against the previous release. Test opening shared
+photos and videos on a device, including files whose access has been revoked.
 
 ## Project structure
 

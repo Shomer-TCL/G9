@@ -114,7 +114,9 @@ class EditActivity : NineActivity() {
         if (!isOk(keyCode) && event.repeatCount == 0) okHold.cancel()
         // After a held OK opened the menu, its further repeats must not choose a row there.
         if (isOk(keyCode) && okHold.swallows(event)) return true
-        if (menuSheet.handleKeyDown(keyCode, event)) return true
+        if (editorMenuKeyDown(keyCode == KeyEvent.KEYCODE_BACK, event.repeatCount, event.isCanceled) {
+                menuSheet.handleKeyDown(keyCode, event)
+            }) return true
         if (busy) return true
         if (isOk(keyCode)) {
             // OK opens the menu on release (onKeyUp), or as soon as it is held.

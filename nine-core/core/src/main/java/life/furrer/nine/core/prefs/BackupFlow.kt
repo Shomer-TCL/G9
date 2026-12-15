@@ -1,6 +1,7 @@
 package life.furrer.nine.core.prefs
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.widget.Toast
 import java.text.SimpleDateFormat
@@ -22,7 +23,7 @@ object BackupFlow {
             type = "application/json"
             putExtra(Intent.EXTRA_TITLE, "${Nine.app.id}-settings-$timestamp.json")
         }
-        activity.startActivityForResult(intent, REQUEST_EXPORT)
+        openPicker(activity, intent, REQUEST_EXPORT, "export")
     }
 
     /** Opens the file picker for an import; the caller asks first (Settings' "Import settings"
@@ -34,7 +35,15 @@ object BackupFlow {
             // different MIME type, and Backup validates the content itself once a file is picked.
             type = "*/*"
         }
-        activity.startActivityForResult(intent, REQUEST_IMPORT)
+        openPicker(activity, intent, REQUEST_IMPORT, "import")
+    }
+
+    private fun openPicker(activity: Activity, intent: Intent, request: Int, action: String) {
+        launchSettingsPicker(action, report = { message ->
+            Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
+        }) {
+            activity.startActivityForResult(intent, request)
+        }
     }
 
     /** @return true if [requestCode] was one of ours (handled either way), so the caller knows
@@ -68,5 +77,16 @@ object BackupFlow {
             }
             else -> return false
         }
+    }
+}
+
+/** Only anticipated picker availability/admission errors belong to this UI feedback path. */
+internal fun launchSettingsPicker(action: String, report: (String) -> Unit, launch: () -> Unit) {
+    try {
+        launch()
+    } catch (_: ActivityNotFoundException) {
+        report("No file picker is available to $action settings")
+    } catch (_: SecurityException) {
+        report("Android refused to open the file picker to $action settings")
     }
 }

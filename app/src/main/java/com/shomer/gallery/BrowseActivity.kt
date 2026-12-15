@@ -2,6 +2,7 @@ package com.shomer.gallery
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
@@ -224,10 +225,7 @@ class BrowseActivity : NineActivity() {
     private fun showAccessRequired() {
         watcher.stop()
         clearGallery(unavailable = false)
-        permissionScreen.show(
-            "G9 shows the photos and videos on this phone, so it needs to be allowed to see " +
-                "them. Nothing leaves the phone unless you share it.\n\nYou can allow all of them, or pick some.",
-        )
+        permissionScreen.show(galleryReadAccessCopy(Build.VERSION.SDK_INT))
     }
 
     private fun clearGallery(unavailable: Boolean) {
@@ -302,14 +300,9 @@ class BrowseActivity : NineActivity() {
             }
         }
         subtitle.visibility = if (subtitle.text.isEmpty()) View.GONE else View.VISIBLE
-        status.visibility = if (loaded && rows.isNotEmpty()) View.GONE else View.VISIBLE
-        if (loaded && rows.isEmpty()) {
-            status.text = when {
-                readUnavailable -> "Couldn't load photos or videos"
-                scope == Scope.Trash -> "The trash is empty"
-                else -> "No photos or videos here"
-            }
-        }
+        val readStatus = galleryBrowseStatus(loaded, rows.isNotEmpty(), readUnavailable, scope == Scope.Trash)
+        status.text = readStatus.orEmpty()
+        status.visibility = if (readStatus == null) View.GONE else View.VISIBLE
         hintBar.setText(
             when {
                 !loaded || rows.isEmpty() -> "menu ‹ soft key · back ›"

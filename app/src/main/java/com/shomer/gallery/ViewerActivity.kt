@@ -445,12 +445,7 @@ class ViewerActivity : NineActivity() {
     private fun step(direction: Int) {
         fileMenu.cancelFolderRequest()
         if (shown !is Shown.Item || items.isEmpty()) return
-        val next = index + direction
-        if (next !in items.indices) {
-            hintBar.setText(if (direction < 0) "this is the newest" else galleryEndStatus(loadedListMayBeLimited))
-            return
-        }
-        showAt(next)
+        viewerStep(index, items.size, direction, loadedListMayBeLimited, ::showAt) { hintBar.setText(it) }
     }
 
     private fun togglePlay() {
@@ -520,20 +515,36 @@ class ViewerActivity : NineActivity() {
             }
             return true
         }
-        val panStep = image.panStep()
         when (keyCode) {
             KeyEvent.KEYCODE_MENU -> if (event.repeatCount == 0) openMenu()
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (image.isZoomed) image.pan(panStep, 0f) else step(-1)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (image.isZoomed) image.pan(-panStep, 0f) else step(1)
-            KeyEvent.KEYCODE_DPAD_UP -> if (image.isZoomed) image.pan(0f, panStep) else step(-1)
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (image.isZoomed) image.pan(0f, -panStep) else step(1)
-            KeyEvent.KEYCODE_BACK -> when {
-                image.isZoomed -> image.toggleZoom()
-                detailsShown -> {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                if (image.isZoomed) {
+                    val panStep = image.panStep()
+                    when (keyCode) {
+                        KeyEvent.KEYCODE_DPAD_LEFT -> image.pan(panStep, 0f)
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> image.pan(-panStep, 0f)
+                        KeyEvent.KEYCODE_DPAD_UP -> image.pan(0f, panStep)
+                        KeyEvent.KEYCODE_DPAD_DOWN -> image.pan(0f, -panStep)
+                    }
+                    updateHint()
+                } else {
+                    val towardsNewer = keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_UP
+                    // A successful step renders its own hint; at a boundary keep the specific message.
+                    step(if (towardsNewer) -1 else 1)
+                }
+                return true
+            }
+            KeyEvent.KEYCODE_BACK -> when (
+                viewerBackAction(event.repeatCount, event.isCanceled, image.isZoomed, detailsShown)
+            ) {
+                ViewerBackAction.IGNORE -> return true
+                ViewerBackAction.EXIT_ZOOM -> image.toggleZoom()
+                ViewerBackAction.HIDE_DETAILS -> {
                     detailsShown = false
                     renderDetails()
                 }
-                else -> finish()
+                ViewerBackAction.CLOSE -> finish()
             }
             else -> return super.onKeyDown(keyCode, event)
         }

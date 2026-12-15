@@ -111,6 +111,7 @@ class EditActivity : NineActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (!isOk(keyCode) && event.repeatCount == 0) okHold.cancel()
         // After a held OK opened the menu, its further repeats must not choose a row there.
         if (isOk(keyCode) && okHold.swallows(event)) return true
         if (menuSheet.handleKeyDown(keyCode, event)) return true
@@ -287,6 +288,18 @@ class EditActivity : NineActivity() {
     }
 
     @Deprecated("Deprecated in Java")
+    override fun onPause() {
+        okHold.cancel()
+        super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) {
+            okHold.cancel()
+        }
+    }
+
     override fun onDestroy() {
         writeApproval.destroy()
         super.onDestroy()

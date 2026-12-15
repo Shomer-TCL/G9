@@ -22,6 +22,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.VideoView
 import com.shomer.gallery.dpad.OkHold
+import com.shomer.gallery.dpad.PressKey
+import com.shomer.gallery.dpad.SlideshowExitPress
 import com.shomer.gallery.dpad.isOk
 import dev.g9.kit.Format
 import dev.g9.kit.GalleryItem
@@ -91,6 +93,7 @@ class ViewerActivity : NineActivity() {
     private lateinit var menuSheet: MenuSheet
     private lateinit var renameBox: RenameBox
     private val okHold = OkHold()
+    private val slideshowExitPress = SlideshowExitPress()
     private lateinit var fileMenu: FileMenu
 
     private var slideshowOn = false
@@ -206,12 +209,22 @@ class ViewerActivity : NineActivity() {
     }
 
     override fun onPause() {
+        okHold.cancel()
+        slideshowExitPress.cancel()
         lifetime.pause()
         super.onPause()
         if (videoReady && video.isPlaying) video.pause()
         main.removeCallbacks(ticker)
         stopSlideshow()
         updateHint()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) {
+            okHold.cancel()
+            slideshowExitPress.cancel()
+        }
     }
 
     override fun onDestroy() {
@@ -471,9 +484,15 @@ class ViewerActivity : NineActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // The name box takes OK and the menu key itself; typing and Back go on to it.
         if (!menuSheet.isShowing && renameBox.intercept(event)) return true
-        // A slideshow stops on any key, and that key does nothing else.
+        // A slideshow stops on any key; the rest of that same press must not act on the viewer.
+        val key = PressKey(event)
+        if (slideshowExitPress.consume(key, up = event.action == KeyEvent.ACTION_UP)) return true
         if (slideshowOn) {
-            if (event.action == KeyEvent.ACTION_DOWN) stopSlideshow()
+            if (event.action == KeyEvent.ACTION_DOWN && !event.isCanceled) {
+                slideshowExitPress.begin(key)
+                okHold.cancel()
+                stopSlideshow()
+            }
             return true
         }
         return super.dispatchKeyEvent(event)
@@ -482,6 +501,7 @@ class ViewerActivity : NineActivity() {
     /** Only moving, play/pause and going back have keys; the rest is in the menu (the left soft
      *  key, which NineActivity turns into MENU). */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (!isOk(keyCode) && event.repeatCount == 0) okHold.cancel()
         // After a held OK opened the menu, its further repeats must not choose a row there.
         if (isOk(keyCode) && okHold.swallows(event)) return true
         if (menuSheet.handleKeyDown(keyCode, event)) return true

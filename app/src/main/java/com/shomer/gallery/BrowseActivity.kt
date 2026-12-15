@@ -169,8 +169,16 @@ class BrowseActivity : NineActivity() {
     }
 
     override fun onPause() {
+        okHold.cancel()
         super.onPause()
         watcher.stop()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) {
+            okHold.cancel()
+        }
     }
 
     override fun onDestroy() {
@@ -306,6 +314,7 @@ class BrowseActivity : NineActivity() {
     /** Only moving, opening and going back have keys; everything else is in the menu (the left
      *  soft key, which NineActivity turns into MENU). */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (!isOk(keyCode) && event.repeatCount == 0) okHold.cancel()
         // After a held OK opened the menu, its further repeats must not choose a row there.
         if (isOk(keyCode) && okHold.swallows(event)) return true
         if (permissionScreen.handleKeyDown(keyCode)) return true

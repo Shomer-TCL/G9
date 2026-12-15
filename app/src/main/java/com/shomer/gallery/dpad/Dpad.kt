@@ -17,31 +17,60 @@ fun isOk(keyCode: Int): Boolean =
  * Only a press whose first DOWN reached the screen counts, so the UP left over after the
  * menu sheet chose a row on DOWN never clicks the row behind it.
  */
+internal data class PressKey(val code: Int, val device: Int, val downTime: Long) {
+    constructor(event: KeyEvent) : this(event.keyCode, event.deviceId, event.downTime)
+}
+
 class OkHold {
-    private var armed = false
+    private var owner: PressKey? = null
     private var held = false
 
-    /** @return true on the first key repeat: run the context action now (once). */
-    fun down(event: KeyEvent): Boolean {
-        if (event.repeatCount == 0) {
-            armed = true
-            held = false
+    fun cancel() {
+        owner = null
+        held = false
+    }
+
+    /** @return true on the first repeat of this press: run its context action once. */
+    fun down(event: KeyEvent): Boolean = down(PressKey(event), event.repeatCount, event.isCanceled)
+
+    internal fun down(key: PressKey, repeats: Int, canceled: Boolean): Boolean {
+        if (repeats == 0) {
+            cancel()
+            if (!canceled) owner = key
             return false
         }
-        if (!armed || held) return false
+        if (owner != key || held || canceled) return false
         held = true
         return true
     }
 
-    /** True for the repeats that keep coming after a hold acted; the screen swallows them so
-     *  they can't reach a menu the hold just opened. */
-    fun swallows(event: KeyEvent): Boolean = held && event.repeatCount > 0
+    /** Swallow only repeats of the press that opened a menu. */
+    fun swallows(event: KeyEvent): Boolean = swallows(PressKey(event), event.repeatCount)
 
-    /** @return true when the release is a plain click (not after a hold, not a stray UP). */
-    fun up(event: KeyEvent): Boolean {
-        val click = armed && !held && !event.isCanceled
-        armed = false
-        held = false
+    internal fun swallows(key: PressKey, repeats: Int): Boolean = owner == key && held && repeats > 0
+
+    /** @return true when this press is a short, non-canceled click. */
+    fun up(event: KeyEvent): Boolean = up(PressKey(event), event.isCanceled)
+
+    internal fun up(key: PressKey, canceled: Boolean): Boolean {
+        if (owner != key) return false
+        val click = !held && !canceled
+        cancel()
         return click
+    }
+}
+
+/** A press that stopped a slideshow stays consumed until its own UP. */
+internal class SlideshowExitPress {
+    private var owner: PressKey? = null
+
+    fun begin(key: PressKey) { owner = key }
+
+    fun cancel() { owner = null }
+
+    fun consume(key: PressKey, up: Boolean): Boolean {
+        if (owner != key) return false
+        if (up) cancel()
+        return true
     }
 }

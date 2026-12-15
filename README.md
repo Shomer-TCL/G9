@@ -11,9 +11,10 @@ NineTailsFlip, which uses the look and keys of Timo Furrer's
 
 ## What it does
 
-- Every photo and video, newest first under day headers; each row shows a
-  thumbnail, the time, the folder, size and dimensions. The list follows
-  MediaStore live.
+- Home shows up to the newest 5,000 photos and videos Android lets G9 see,
+  grouped by day. Each row shows a thumbnail, the time, the folder, size and
+  dimensions. The list updates as media changes. Use Folders to browse a
+  particular folder.
 - Folders, most recently added-to first, and the trash.
 - Full screen: photos zoom and pan; videos play, pause and seek; GIFs and
   animated WebP play; details (name, date, size, folder, path); slideshow.

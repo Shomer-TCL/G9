@@ -38,10 +38,10 @@ private val g9App = NineApp(
                 marking, share, trash or delete, folders, rotate, edit (crop and flip), set as
                 wallpaper, rename, copy, move, slideshow, zoom and settings.
 
-                It opens on everything, newest first, under a header for each day. Full screen,
-                the D-pad steps to the previous/next photo or video; zoomed in, it pans. A
-                video plays and pauses with OK; on a photo, OK
-                opens the menu too.
+                Home shows up to the newest 5,000 photos and videos Android lets G9 see,
+                grouped by day. Use Folders to browse a particular folder. In full screen,
+                the D-pad steps to the previous or next item; zoomed in, it pans.
+                OK plays or pauses a video and opens the menu on a photo.
 
                 On Android 11 and up, Android asks each time before G9 changes or trashes a
                 file, and the trash keeps things for 30 days. Android 10 has no trash: "Delete"

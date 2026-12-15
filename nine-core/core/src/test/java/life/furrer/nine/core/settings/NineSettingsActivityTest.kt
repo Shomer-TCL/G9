@@ -137,6 +137,23 @@ class NineSettingsActivityTest {
     }
 
     @Test
+    fun `a setting toggles once per fresh noncanceled OK across all aliases`() {
+        for (code in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+            val activity = buildActivity()
+            press(activity, code)
+            assertTrue(activity.flag)
+            val held = KeyEvent(0L, 1L, KeyEvent.ACTION_DOWN, code, 1)
+            assertTrue(activity.onKeyDown(code, held))
+            assertTrue(activity.flag)
+            val canceled = KeyEvent(2L, 2L, KeyEvent.ACTION_DOWN, code, 0, 0, 0, 0, KeyEvent.FLAG_CANCELED)
+            assertTrue(activity.onKeyDown(code, canceled))
+            assertTrue(activity.flag)
+            press(activity, code)
+            assertTrue(!activity.flag)
+        }
+    }
+
+    @Test
     fun `Left-Right toggles the focused row`() {
         val activity = buildActivity()
         press(activity, KeyEvent.KEYCODE_DPAD_RIGHT)

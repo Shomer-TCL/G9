@@ -351,13 +351,15 @@ class BrowseActivity : NineActivity() {
             }
             KeyEvent.KEYCODE_MENU -> if (event.repeatCount == 0) openMenu()
             KeyEvent.KEYCODE_BACK -> {
-                fileMenu.cancelFolderRequest()
-                if (marks.size > 0) {
-                    marks.clear()
-                    rowListView.notifyDataChanged()
-                } else {
-                    finish()
-                }
+                handleBrowseBack(
+                    event.repeatCount, event.isCanceled, marks.size > 0,
+                    cancelFolder = fileMenu::cancelFolderRequest,
+                    clearMarks = {
+                        marks.clear()
+                        rowListView.notifyDataChanged()
+                    },
+                    close = ::finish,
+                )
             }
             else -> return super.onKeyDown(keyCode, event)
         }

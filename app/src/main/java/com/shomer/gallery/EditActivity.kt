@@ -33,6 +33,7 @@ import life.furrer.nine.core.ui.dp
  *  first when something changed. The screen shows a smaller copy; saving does the same steps
  *  again on the photo at up to [SAVE_SIDE] pixels a side. */
 class EditActivity : NineActivity() {
+    private val writeApproval = WriteApproval()
 
     private enum class Step { RIGHT, LEFT, FLIP_H, FLIP_V }
 
@@ -280,16 +281,21 @@ class EditActivity : NineActivity() {
         }
         if (!over) {
             go()
-        } else if (!Actions.requestWrite(this, listOf(GalleryStore.contentUri(item)), go)) {
+        } else if (!Actions.requestWrite(this, writeApproval, listOf(GalleryStore.contentUri(item)), go)) {
             hintBar.setText("Android refused the request")
         }
     }
 
     @Deprecated("Deprecated in Java")
+    override fun onDestroy() {
+        writeApproval.destroy()
+        super.onDestroy()
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
-        Actions.onWriteResult(requestCode, resultCode)
+        Actions.onWriteResult(this, writeApproval, requestCode, resultCode)
     }
 
     /** The same steps on the bigger picture; null when memory runs out. */

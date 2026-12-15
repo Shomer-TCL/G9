@@ -54,6 +54,7 @@ private const val EXTERNAL_OPEN_ERROR = "Can't open this file. Try opening it ag
  *  copy, move, slideshow, trash) is in the menu on the left soft key. A slideshow stops on any
  *  key. Opened by another app with a single photo or video, it shows just that one. */
 class ViewerActivity : NineActivity() {
+    private val writeApproval = WriteApproval()
 
     /** What's on screen: a gallery item (with its place in the list), or another app's file. */
     private sealed interface Shown {
@@ -148,7 +149,7 @@ class ViewerActivity : NineActivity() {
         hintBar = HintBar(this)
         menuSheet = MenuSheet(this)
         renameBox = RenameBox(this, menuSheet)
-        fileMenu = FileMenu(this, menuSheet, renameBox, say = { hintBar.setText(it) }) { reloadList() }
+        fileMenu = FileMenu(this, writeApproval, menuSheet, renameBox, say = { hintBar.setText(it) }) { reloadList() }
         val stage = FrameLayout(this).apply {
             setBackgroundColor(0xFF000000.toInt())
             val full = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -194,6 +195,7 @@ class ViewerActivity : NineActivity() {
     }
 
     override fun onDestroy() {
+        writeApproval.destroy()
         super.onDestroy()
         main.removeCallbacks(ticker)
         externalMetadataCancellation.cancel()
@@ -610,7 +612,7 @@ class ViewerActivity : NineActivity() {
     /** After a confirmed trash, restore or delete the item leaves this list. */
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (Actions.onWriteResult(requestCode, resultCode)) return
+        if (Actions.onWriteResult(this, writeApproval, requestCode, resultCode)) return
         if (requestCode == REQUEST_EDIT) {
             if (resultCode == RESULT_OK) {
                 hintBar.setText(data?.getStringExtra(EditActivity.RESULT_SAID) ?: "saved")

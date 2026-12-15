@@ -47,6 +47,7 @@ private const val REQUEST_MEDIA = 300
  *  newest first under day headers, one row each with its thumbnail. It follows MediaStore live:
  *  a photo just taken, or one a messenger saved, shows up without leaving the screen. */
 class BrowseActivity : NineActivity() {
+    private val writeApproval = WriteApproval()
 
     private lateinit var scope: Scope
     private var rows: List<GalleryRow> = emptyList()
@@ -54,7 +55,7 @@ class BrowseActivity : NineActivity() {
     private val marks = GalleryMarks()
     private var loaded = false
     /** The item to land on after the next load: the one the viewer was showing when it closed. */
-    private var pendingSelect = 0L
+    private val viewerReturn = ViewerReturnSelection()
 
     private lateinit var title: TextView
     private lateinit var subtitle: TextView
@@ -122,7 +123,7 @@ class BrowseActivity : NineActivity() {
         hintBar = HintBar(this)
         menuSheet = MenuSheet(this)
         renameBox = RenameBox(this, menuSheet)
-        fileMenu = FileMenu(this, menuSheet, renameBox, say = { hintBar.setText(it) }) {
+        fileMenu = FileMenu(this, writeApproval, menuSheet, renameBox, say = { hintBar.setText(it) }) {
             marks.clear()
             reloader.request()
         }
@@ -174,6 +175,7 @@ class BrowseActivity : NineActivity() {
     }
 
     override fun onDestroy() {
+        writeApproval.destroy()
         super.onDestroy()
         thumbs.close()
     }
@@ -185,7 +187,7 @@ class BrowseActivity : NineActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (Actions.onWriteResult(requestCode, resultCode)) return
+        if (Actions.onWriteResult(this, writeApproval, requestCode, resultCode)) return
         when (requestCode) {
             Actions.REQUEST_TRASH, Actions.REQUEST_RESTORE, Actions.REQUEST_DELETE -> {
                 if (resultCode == RESULT_OK) {
@@ -200,14 +202,13 @@ class BrowseActivity : NineActivity() {
                 }
                 reloader.request()
             }
-            REQUEST_VIEWER -> pendingSelect = data?.getLongExtra(ViewerActivity.RESULT_ITEM_ID, 0L) ?: 0L
+            REQUEST_VIEWER -> viewerReturn.set(data?.getLongExtra(ViewerActivity.RESULT_ITEM_ID, 0L))
         }
     }
 
     private fun onLoaded(items: List<GalleryItem>) {
         if (isDestroyed) return
-        val keep = pendingSelect.takeIf { it != 0L } ?: selectedItem()?.id
-        pendingSelect = 0L
+        val oldSelection = selectedItem()?.id
         rows = buildGalleryRows(items, LocalDate.now())
         byId = items.associateBy { it.id }
         marks.retainAll(byId.keys)
@@ -216,6 +217,7 @@ class BrowseActivity : NineActivity() {
         val firstLoad = !loaded
         loaded = true
         rowListView.notifyDataChanged()
+        val keep = viewerReturn.resolve(reloader.isStale, oldSelection, rowOf.keys)
         val keepRow = keep?.let { rowOf[it] }
         when {
             keepRow != null -> rowListView.setSelectedIndex(keepRow)

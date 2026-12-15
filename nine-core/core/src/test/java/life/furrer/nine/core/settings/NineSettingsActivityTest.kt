@@ -162,7 +162,7 @@ class NineSettingsActivityTest {
         assertFalse(activity.isFinishing)
         // Asked again and answered yes: the file picker opens.
         press(activity, KeyEvent.KEYCODE_DPAD_CENTER)
-        press(activity, KeyEvent.KEYCODE_1)
+        press(activity, KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, org.robolectric.Shadows.shadowOf(activity).nextStartedActivityForResult.intent.action)
     }
 

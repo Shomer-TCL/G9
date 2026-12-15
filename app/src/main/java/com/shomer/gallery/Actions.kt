@@ -21,29 +21,26 @@ object Actions {
     /** Android 10 keeps no trash: there G9 deletes for good, after its own confirm. */
     val HAS_TRASH get() = dev.g9.kit.GalleryStore.HAS_TRASH
 
-    private var pendingWrite: (() -> Unit)? = null
-
     /** Gets the user's yes to change [uris] (Android 11+: Android's own "allow G9 to modify"
      *  prompt), then runs [onYes]. On Android 10 G9 already holds write access and runs it at
      *  once. The activity passes its results on through [onWriteResult]. If Android recreates
      *  the activity while the prompt is up, the change is dropped and has to be chosen again. */
-    fun requestWrite(activity: Activity, uris: List<Uri>, onYes: () -> Unit): Boolean {
+    fun requestWrite(activity: Activity, approval: WriteApproval, uris: List<Uri>, onYes: () -> Unit): Boolean {
+        if (activity.isDestroyed || activity.isFinishing) return false
         if (!HAS_TRASH) {
             onYes()
             return true
         }
-        pendingWrite = onYes
+        if (!approval.begin(onYes)) return false
         return launch(activity, REQUEST_WRITE) {
             MediaStore.createWriteRequest(activity.contentResolver, uris).intentSender
-        }.also { if (!it) pendingWrite = null }
+        }.also { if (!it) approval.complete(false) }
     }
 
     /** @return true if [requestCode] was a write request (whatever the answer). */
-    fun onWriteResult(requestCode: Int, resultCode: Int): Boolean {
+    fun onWriteResult(activity: Activity, approval: WriteApproval, requestCode: Int, resultCode: Int): Boolean {
         if (requestCode != REQUEST_WRITE) return false
-        val run = pendingWrite
-        pendingWrite = null
-        if (resultCode == Activity.RESULT_OK) run?.invoke()
+        approval.complete(resultCode == Activity.RESULT_OK && !activity.isDestroyed && !activity.isFinishing)
         return true
     }
 

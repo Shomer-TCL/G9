@@ -37,6 +37,7 @@ fun Activity.inBackground(work: () -> String?, done: (String?) -> Unit) {
  *  outcome in the hint bar and [changed] runs after anything that changed the files. */
 class FileMenu(
     private val activity: Activity,
+    private val writeApproval: WriteApproval,
     private val menuSheet: MenuSheet,
     private val renameBox: RenameBox,
     private val say: (String) -> Unit,
@@ -111,7 +112,7 @@ class FileMenu(
         }
         if (needsYes == null) {
             go()
-        } else if (!Actions.requestWrite(activity, needsYes.map(GalleryStore::contentUri), go)) {
+        } else if (!Actions.requestWrite(activity, writeApproval, needsYes.map(GalleryStore::contentUri), go)) {
             say("Android refused the request")
         }
     }

@@ -67,7 +67,7 @@ fun trashExpiry(expiresAtMs: Long, nowMs: Long): String {
  *  so the share sheet offers only apps that take them. */
 fun shareType(mimeTypes: List<String>): String = when {
     mimeTypes.isEmpty() -> "*/*"
-    mimeTypes.size == 1 -> mimeTypes.first()
+    mimeTypes.size == 1 -> mimeTypes.first().trim().ifEmpty { "*/*" }
     mimeTypes.all { it.startsWith("image/") } -> "image/*"
     mimeTypes.all { it.startsWith("video/") } -> "video/*"
     else -> "*/*"

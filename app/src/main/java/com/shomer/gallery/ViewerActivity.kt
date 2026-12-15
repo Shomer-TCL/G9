@@ -314,16 +314,11 @@ class ViewerActivity : NineActivity() {
     }
 
     /** Metadata columns are optional; inability to read them need not prevent viewing the file. */
-    private inline fun <T> optionalExternalMetadata(read: () -> T?): T? = try {
-        externalMetadataCancellation.throwIfCanceled()
-        read()
-    } catch (e: SecurityException) {
-        throw e
-    } catch (e: OperationCanceledException) {
-        throw e
-    } catch (_: RuntimeException) {
-        null
-    }
+    private inline fun <T> optionalExternalMetadata(read: () -> T?): T? =
+        readOptionalMetadata(isCancellation = { it is OperationCanceledException }) {
+            externalMetadataCancellation.throwIfCanceled()
+            read()
+        }
 
     private fun showAt(at: Int) {
         index = at
@@ -600,7 +595,14 @@ class ViewerActivity : NineActivity() {
             renderDetails()
         }
         rows += MenuItem("Share") {
-            if (!Actions.share(this, listOf(current.uri), listOf(current.mimeType))) hintBar.setText("no app on this phone takes it")
+            when (Actions.share(this, listOf(current.uri), listOf(current.mimeType))) {
+                ShareLaunch.OPENED -> Unit
+                ShareLaunch.NO_HANDLER -> hintBar.setText("no app on this phone takes it")
+                ShareLaunch.DENIED -> hintBar.setText(
+                    if (current is Shown.External) "can't share this here; reopen it in the original app"
+                    else "Android couldn't share this item"
+                )
+            }
         }
         if (current is Shown.Item && scope != Scope.Trash) {
             val item = current.item

@@ -44,10 +44,9 @@ object Actions {
         return true
     }
 
-    /** Hands [uris] to another app (a messenger, Bluetooth, email) through the share sheet.
-     *  @return false if nothing on the phone takes them. */
-    fun share(activity: Activity, uris: List<Uri>, mimeTypes: List<String>): Boolean {
-        if (uris.isEmpty()) return false
+    /** Opens the share sheet with the existing URI read grants; does not imply delivery. */
+    internal fun share(activity: Activity, uris: List<Uri>, mimeTypes: List<String>): ShareLaunch {
+        if (uris.isEmpty()) return ShareLaunch.NO_HANDLER
         val type = shareType(mimeTypes)
         val send = if (uris.size == 1) {
             Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.first())
@@ -58,11 +57,8 @@ object Actions {
         // The read grant travels with the ClipData; the share sheet passes it on to the app chosen.
         send.clipData = ClipData.newRawUri("", uris.first()).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        return try {
+        return launchShare(isNoHandler = { it is ActivityNotFoundException }) {
             activity.startActivity(Intent.createChooser(send, if (uris.size == 1) "Share" else "Share ${uris.size}"))
-            true
-        } catch (_: ActivityNotFoundException) {
-            false
         }
     }
 

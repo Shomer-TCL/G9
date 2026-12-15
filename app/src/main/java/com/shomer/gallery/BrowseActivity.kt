@@ -462,7 +462,11 @@ class BrowseActivity : NineActivity() {
     private fun uris(items: List<GalleryItem>) = items.map(GalleryStore::contentUri)
 
     private fun share(items: List<GalleryItem>) {
-        if (!Actions.share(this, uris(items), items.map { it.mimeType })) hintBar.setText("no app on this phone takes these")
+        when (Actions.share(this, uris(items), items.map { it.mimeType })) {
+            ShareLaunch.OPENED -> Unit
+            ShareLaunch.NO_HANDLER -> hintBar.setText("no app on this phone takes these")
+            ShareLaunch.DENIED -> hintBar.setText("Android couldn't share these items")
+        }
     }
 
     private fun request(launch: () -> Boolean) {

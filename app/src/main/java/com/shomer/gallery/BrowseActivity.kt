@@ -56,6 +56,7 @@ class BrowseActivity : NineActivity() {
     private val marks = GalleryMarks()
     private var loaded = false
     private var readUnavailable = false
+    private var mayBeLimited = false
     /** The item to land on after the next load: the one the viewer was showing when it closed. */
     private val viewerReturn = ViewerReturnSelection()
 
@@ -223,6 +224,8 @@ class BrowseActivity : NineActivity() {
     }
 
     private fun clearGallery(unavailable: Boolean) {
+        okHold.cancel()
+        mayBeLimited = false
         menuSheet.hide()
         if (renameBox.isOpen) renameBox.close()
         writeApproval.complete(false)
@@ -252,6 +255,7 @@ class BrowseActivity : NineActivity() {
         if (readUnavailable) loaded = false
         readUnavailable = false
         val oldSelection = selectedItem()?.id
+        mayBeLimited = galleryMayBeLimited(items.size, scope.queryLimit)
         rows = buildGalleryRows(items, LocalDate.now())
         byId = items.associateBy { it.id }
         marks.retainAll(byId.keys)
@@ -266,6 +270,7 @@ class BrowseActivity : NineActivity() {
             keepRow != null -> rowListView.setSelectedIndex(keepRow)
             firstLoad -> rowListView.selectFirstSelectable()
         }
+        if (oldSelection != selectedItem()?.id) okHold.cancel()
         render()
     }
 
@@ -283,7 +288,11 @@ class BrowseActivity : NineActivity() {
         subtitle.text = when {
             !loaded || readUnavailable -> ""
             marks.size > 0 -> "${marks.size} marked"
-            else -> galleryCount(byId.values) + if (scope == Scope.All && GalleryStore.hasPartialAccess(this)) " you allowed G9 to see" else ""
+            else -> {
+                val count = galleryCount(byId.values) +
+                    if (scope == Scope.All && GalleryStore.hasPartialAccess(this)) " you allowed G9 to see" else ""
+                galleryShownCount(count, mayBeLimited)
+            }
         }
         subtitle.visibility = if (subtitle.text.isEmpty()) View.GONE else View.VISIBLE
         status.visibility = if (loaded && rows.isNotEmpty()) View.GONE else View.VISIBLE

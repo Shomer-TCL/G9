@@ -43,11 +43,21 @@ import life.furrer.nine.core.util.Reloader
 class FoldersActivity : NineActivity() {
 
     private sealed interface Row {
-        data class Folder(val folder: GalleryFolder) : Row
-        data class Trash(val items: List<GalleryItem>) : Row
+        val selectionKey: FolderRowKey
+        data class Folder(val folder: GalleryFolder, val mayBeLimited: Boolean) : Row {
+            override val selectionKey get() = FolderRowKey.Folder(folder.bucketId)
+        }
+        data class Trash(val items: List<GalleryItem>, val mayBeLimited: Boolean) : Row {
+            override val selectionKey get() = FolderRowKey.Trash
+        }
     }
 
-    private class Loaded(val folders: List<GalleryFolder>, val trash: List<GalleryItem>)
+    private class Loaded(
+        val folders: List<GalleryFolder>,
+        val trash: List<GalleryItem>,
+        val foldersMayBeLimited: Boolean,
+        val trashMayBeLimited: Boolean,
+    )
 
     private var rows: List<Row> = emptyList()
     private var loaded = false
@@ -67,7 +77,11 @@ class FoldersActivity : NineActivity() {
             val all = GalleryStore.load(applicationContext, limit = GalleryStore.ALL_LIMIT)
             if (all is GalleryRead.Available) {
                 val trash = GalleryStore.load(applicationContext, trashed = true, limit = GalleryStore.ALL_LIMIT)
-                if (trash is GalleryRead.Available) Loaded(buildFolders(all.items), trash.items) else null
+                if (trash is GalleryRead.Available) Loaded(
+                    buildFolders(all.items), trash.items,
+                    galleryMayBeLimited(all.items.size, GalleryStore.ALL_LIMIT),
+                    galleryMayBeLimited(trash.items.size, GalleryStore.ALL_LIMIT),
+                ) else null
             } else {
                 null
             }
@@ -83,14 +97,14 @@ class FoldersActivity : NineActivity() {
             when (val row = rows[index]) {
                 is Row.Folder -> rowView.bindRow(
                     row.folder.name,
-                    "${row.folder.count} · newest ${dayOf(row.folder.newest)}",
+                    "${galleryShownCount(row.folder.count.toString(), row.mayBeLimited)} · newest ${dayOf(row.folder.newest)}",
                     selected,
                     false,
                     thumbs.get(row.folder.newest),
                 )
                 is Row.Trash -> rowView.bindRow(
                     "Trash",
-                    "${galleryCount(row.items)} · kept 30 days",
+                    "${galleryShownCount(galleryCount(row.items), row.mayBeLimited)} · kept 30 days",
                     selected,
                     false,
                     row.items.firstOrNull()?.let { thumbs.get(it) },
@@ -171,6 +185,7 @@ class FoldersActivity : NineActivity() {
     }
 
     private fun clearFolders() {
+        okHold.cancel()
         menuSheet.hide()
         rows = emptyList()
         thumbs.clear()
@@ -191,9 +206,13 @@ class FoldersActivity : NineActivity() {
             status.visibility = View.VISIBLE
             return
         }
-        rows = result.folders.map { Row.Folder(it) } + if (result.trash.isNotEmpty()) listOf(Row.Trash(result.trash)) else emptyList()
+        val previousFocus = rows.getOrNull(rowListView.selectedIndex)?.selectionKey
+        rows = result.folders.map { Row.Folder(it, result.foldersMayBeLimited) } +
+            if (result.trash.isNotEmpty()) listOf(Row.Trash(result.trash, result.trashMayBeLimited)) else emptyList()
         loaded = true
         rowListView.notifyDataChanged()
+        focusInRefreshedFolders(previousFocus, rows.map { it.selectionKey })?.let(rowListView::setSelectedIndex)
+        if (previousFocus != rows.getOrNull(rowListView.selectedIndex)?.selectionKey) okHold.cancel()
         thumbs.focusRow = rowListView.selectedIndex
         status.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
         if (rows.isEmpty()) status.text = "No photos or videos on this phone"

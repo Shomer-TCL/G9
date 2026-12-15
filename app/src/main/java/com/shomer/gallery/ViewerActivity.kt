@@ -79,6 +79,7 @@ class ViewerActivity : NineActivity() {
 
     private var scope: Scope = Scope.All
     private var items: List<GalleryItem> = emptyList()
+    private var loadedListMayBeLimited = false
     private var index = -1
     private var shown: Shown? = null
     private var videoReady = false
@@ -258,9 +259,10 @@ class ViewerActivity : NineActivity() {
                     return@post
                 }
                 items = loaded
+                loadedListMayBeLimited = galleryMayBeLimited(loaded.size, listScope.queryLimit)
                 val at = loaded.indexOfFirst { it.id == itemId }
                 if (at < 0) {
-                    showStatus("This photo or video is gone")
+                    showStatus(missingGalleryItemStatus(loadedListMayBeLimited))
                     updateHint()
                 } else {
                     showAt(at)
@@ -377,6 +379,7 @@ class ViewerActivity : NineActivity() {
 
     private fun showLibraryUnavailable() {
         lifetime.showNewSelection()
+        loadedListMayBeLimited = false
         items = emptyList()
         index = -1
         shown = null
@@ -441,7 +444,7 @@ class ViewerActivity : NineActivity() {
         if (shown !is Shown.Item || items.isEmpty()) return
         val next = index + direction
         if (next !in items.indices) {
-            hintBar.setText(if (direction < 0) "this is the newest" else "this is the oldest")
+            hintBar.setText(if (direction < 0) "this is the newest" else galleryEndStatus(loadedListMayBeLimited))
             return
         }
         showAt(next)
@@ -668,6 +671,7 @@ class ViewerActivity : NineActivity() {
                     showLibraryUnavailable()
                     return@post
                 }
+                loadedListMayBeLimited = galleryMayBeLimited(loaded.size, listScope.queryLimit)
                 val at = loaded.indexOfFirst { it.id == current.id }
                 if (at >= 0) {
                     items = loaded

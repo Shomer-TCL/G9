@@ -262,9 +262,11 @@ class EditActivity : NineActivity() {
             updateHint()
             inBackground({
                 val full = MediaOps.decodeFull(applicationContext, GalleryStore.contentUri(item), SAVE_SIDE)
-                val done = (full?.let { render(it, stepsNow, box) }) ?: preview?.let { cropOf(it, box) }
+                val done = editorSaveSource(overwrite = over, rendered = full?.let { render(it, stepsNow, box) }) {
+                    preview?.let { cropOf(it, box) }
+                }
                 if (done == null) {
-                    "not enough memory to save"
+                    if (over) "couldn't prepare the original for saving" else "not enough memory to save"
                 } else if (over) {
                     MediaOps.saveOver(applicationContext, item, done)
                 } else {

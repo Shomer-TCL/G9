@@ -106,6 +106,46 @@ class MenuSheetTest {
         assertFalse(sheet.handleKeyDown(KeyEvent.KEYCODE_2, repeat(KeyEvent.KEYCODE_2)))
     }
 
+    @Test
+    fun `held OK cannot choose the newly opened sheet across supported aliases`() {
+        for (code in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+            chosen.clear()
+            sheet.show(listOf(MenuItem("parent") {
+                chosen += "parent"
+                sheet.show(listOf(item("child")))
+            }))
+            assertTrue(down(code))
+            assertTrue(sheet.isShowing)
+            assertTrue(sheet.interceptKeyEvent(repeat(code)))
+            assertEquals(listOf("parent"), chosen)
+            assertTrue(up(code))
+            assertTrue(down(code))
+            assertEquals(listOf("parent", "child"), chosen)
+        }
+    }
+
+    @Test
+    fun `canceled OK is consumed without choosing anything`() {
+        val code = KeyEvent.KEYCODE_ENTER
+        sheet.show(listOf(item("a")))
+        val canceled = KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, code, 0, 0, 0, 0, KeyEvent.FLAG_CANCELED)
+        assertTrue(sheet.handleKeyDown(code, canceled))
+        assertTrue(sheet.isShowing)
+        assertTrue(chosen.isEmpty())
+        assertTrue(key(code))
+        assertEquals(listOf("a"), chosen)
+    }
+
+    @Test
+    fun `direction repeats still move within the shown sheet`() {
+        sheet.show(listOf(item("a"), item("b"), item("c")))
+        val direction = KeyEvent.KEYCODE_DPAD_DOWN
+        key(direction)
+        assertTrue(sheet.handleKeyDown(direction, repeat(direction)))
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("c"), chosen)
+    }
+
     private fun rowTexts(view: android.view.View = sheet): List<String> = when (view) {
         is android.widget.TextView -> listOf(view.text.toString())
         is android.view.ViewGroup -> (0 until view.childCount).flatMap { rowTexts(view.getChildAt(it)) }

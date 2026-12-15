@@ -13,6 +13,7 @@ import com.shomer.gallery.dpad.OkHold
 import com.shomer.gallery.dpad.isOk
 import dev.g9.kit.GalleryFolder
 import dev.g9.kit.GalleryItem
+import dev.g9.kit.GalleryRead
 import dev.g9.kit.GalleryStore
 import dev.g9.kit.THUMB_DP
 import dev.g9.kit.THUMB_ROW_HEIGHT_DP
@@ -64,7 +65,12 @@ class FoldersActivity : NineActivity() {
     private val reloader = Reloader(
         background = {
             val all = GalleryStore.load(applicationContext, limit = GalleryStore.ALL_LIMIT)
-            Loaded(buildFolders(all), GalleryStore.load(applicationContext, trashed = true, limit = GalleryStore.ALL_LIMIT))
+            if (all is GalleryRead.Available) {
+                val trash = GalleryStore.load(applicationContext, trashed = true, limit = GalleryStore.ALL_LIMIT)
+                if (trash is GalleryRead.Available) Loaded(buildFolders(all.items), trash.items) else null
+            } else {
+                null
+            }
         },
         onResult = ::onLoaded,
     )
@@ -138,6 +144,7 @@ class FoldersActivity : NineActivity() {
     override fun onResume() {
         super.onResume()
         if (!GalleryStore.hasAccess(this)) {
+            clearFolders()
             finish()
             return
         }
@@ -155,8 +162,27 @@ class FoldersActivity : NineActivity() {
         thumbs.close()
     }
 
-    private fun onLoaded(result: Loaded) {
-        if (isDestroyed) return
+    private fun clearFolders() {
+        menuSheet.hide()
+        rows = emptyList()
+        thumbs.clear()
+        rowListView.notifyDataChanged()
+    }
+
+    private fun onLoaded(result: Loaded?) {
+        if (isDestroyed || isFinishing) return
+        if (!GalleryStore.hasAccess(this)) {
+            clearFolders()
+            finish()
+            return
+        }
+        if (result == null) {
+            clearFolders()
+            loaded = true
+            status.text = "Couldn't load photos or videos"
+            status.visibility = View.VISIBLE
+            return
+        }
         rows = result.folders.map { Row.Folder(it) } + if (result.trash.isNotEmpty()) listOf(Row.Trash(result.trash)) else emptyList()
         loaded = true
         rowListView.notifyDataChanged()

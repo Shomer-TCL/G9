@@ -81,6 +81,7 @@ class ViewerActivity : NineActivity() {
     private var shown: Shown? = null
     private var videoReady = false
     private var detailsShown = false
+    private val lifetime = ViewerLifetime()
 
     private lateinit var image: ZoomImageView
     private lateinit var video: VideoView
@@ -114,12 +115,20 @@ class ViewerActivity : NineActivity() {
         video = VideoView(this).apply {
             visibility = View.GONE
             setOnPreparedListener { player ->
+                if (isDestroyed || isFinishing || shown?.isVideo != true) return@setOnPreparedListener
+                if (shown is Shown.Item && !GalleryStore.hasAccess(this@ViewerActivity)) {
+                    showLibraryUnavailable()
+                    return@setOnPreparedListener
+                }
                 videoReady = true
                 image.visibility = View.GONE
                 showStatus(null)
                 player.isLooping = false
-                if (Prefs.autoplay(this@ViewerActivity)) start() else seekTo(1)
-                startTicker()
+                if (lifetime.canStartAutomatically(isFinishing, isDestroyed)) {
+                    if (Prefs.autoplay(this@ViewerActivity)) start() else seekTo(1)
+                    startTicker()
+                }
+                updateHint()
             }
             setOnCompletionListener { updateHint() }
             setOnErrorListener { _, what, extra ->
@@ -186,7 +195,18 @@ class ViewerActivity : NineActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        lifetime.resume()
+        if (intent.action != Intent.ACTION_VIEW && !GalleryStore.hasAccess(this)) {
+            showLibraryUnavailable()
+        } else {
+            updateHint()
+        }
+    }
+
     override fun onPause() {
+        lifetime.pause()
         super.onPause()
         if (videoReady && video.isPlaying) video.pause()
         main.removeCallbacks(ticker)
@@ -195,6 +215,7 @@ class ViewerActivity : NineActivity() {
     }
 
     override fun onDestroy() {
+        lifetime.pause()
         writeApproval.destroy()
         super.onDestroy()
         main.removeCallbacks(ticker)
@@ -216,9 +237,13 @@ class ViewerActivity : NineActivity() {
         showStatus("Loading…")
         val appContext = applicationContext
         decoder.execute {
-            val loaded = listScope.load(appContext)
+            val result = listScope.load(appContext)
             main.post {
-                if (isDestroyed) return@post
+                if (isDestroyed || isFinishing) return@post
+                val loaded = result.itemsIfAllowed(GalleryStore.hasAccess(this)) ?: run {
+                    showLibraryUnavailable()
+                    return@post
+                }
                 items = loaded
                 val at = loaded.indexOfFirst { it.id == itemId }
                 if (at < 0) {
@@ -226,7 +251,9 @@ class ViewerActivity : NineActivity() {
                     updateHint()
                 } else {
                     showAt(at)
-                    if (intent.getBooleanExtra(EXTRA_SLIDESHOW, false)) startSlideshow()
+                    if (intent.getBooleanExtra(EXTRA_SLIDESHOW, false) &&
+                        lifetime.canStartAutomatically(isFinishing, isDestroyed)
+                    ) startSlideshow()
                 }
             }
         }
@@ -289,6 +316,7 @@ class ViewerActivity : NineActivity() {
     }
 
     private fun show(next: Shown) {
+        lifetime.showNewSelection()
         shown = next
         main.removeCallbacks(ticker)
         if (videoReady || video.visibility == View.VISIBLE) video.stopPlayback()
@@ -316,10 +344,15 @@ class ViewerActivity : NineActivity() {
     }
 
     private fun loadStill(forShown: Shown, load: () -> android.graphics.drawable.Drawable?) {
+        val selection = lifetime.selection
         decoder.execute {
             val picture = load()
             main.post {
-                if (isDestroyed || shown != forShown || videoReady) return@post
+                if (isDestroyed || isFinishing || lifetime.selection != selection || videoReady) return@post
+                if (forShown is Shown.Item && !GalleryStore.hasAccess(this)) {
+                    showLibraryUnavailable()
+                    return@post
+                }
                 if (picture == null) {
                     if (!forShown.isVideo) showStatus(if (forShown is Shown.External) EXTERNAL_OPEN_ERROR else "Can't open this picture")
                 } else {
@@ -327,6 +360,28 @@ class ViewerActivity : NineActivity() {
                 }
             }
         }
+    }
+
+    private fun showLibraryUnavailable() {
+        lifetime.showNewSelection()
+        items = emptyList()
+        index = -1
+        shown = null
+        writeApproval.complete(false)
+        menuSheet.hide()
+        if (renameBox.isOpen) renameBox.close()
+        stopSlideshow()
+        main.removeCallbacks(ticker)
+        video.stopPlayback()
+        videoReady = false
+        video.visibility = View.GONE
+        image.show(null)
+        image.visibility = View.VISIBLE
+        detailsShown = false
+        details.text = ""
+        renderDetails()
+        showStatus("Couldn't load photos or videos")
+        updateHint()
     }
 
     private fun longestSide(): Int = maxOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
@@ -576,12 +631,23 @@ class ViewerActivity : NineActivity() {
      *  this list (moved out of the folder), the neighbour takes its place. */
     private fun reloadList() {
         val current = (shown as? Shown.Item)?.item ?: return
+        val request = lifetime.startRead()
         val listScope = scope
         val appContext = applicationContext
         decoder.execute {
-            val loaded = listScope.load(appContext)
+            val result = listScope.load(appContext)
             main.post {
-                if (isDestroyed) return@post
+                if (isDestroyed || isFinishing) return@post
+                val hasAccess = GalleryStore.hasAccess(this)
+                if (!hasAccess) {
+                    showLibraryUnavailable()
+                    return@post
+                }
+                if (!lifetime.owns(request)) return@post
+                val loaded = result.itemsIfAllowed(hasAccess) ?: run {
+                    showLibraryUnavailable()
+                    return@post
+                }
                 val at = loaded.indexOfFirst { it.id == current.id }
                 if (at >= 0) {
                     items = loaded

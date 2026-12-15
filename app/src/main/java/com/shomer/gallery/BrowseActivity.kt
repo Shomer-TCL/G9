@@ -14,6 +14,7 @@ import android.widget.TextView
 import com.shomer.gallery.dpad.OkHold
 import com.shomer.gallery.dpad.isOk
 import dev.g9.kit.GalleryItem
+import dev.g9.kit.GalleryRead
 import dev.g9.kit.GalleryMarks
 import dev.g9.kit.GalleryRow
 import dev.g9.kit.GalleryStore
@@ -54,6 +55,7 @@ class BrowseActivity : NineActivity() {
     private var byId: Map<Long, GalleryItem> = emptyMap()
     private val marks = GalleryMarks()
     private var loaded = false
+    private var readUnavailable = false
     /** The item to land on after the next load: the one the viewer was showing when it closed. */
     private val viewerReturn = ViewerReturnSelection()
 
@@ -158,10 +160,7 @@ class BrowseActivity : NineActivity() {
     override fun onResume() {
         super.onResume()
         if (!GalleryStore.hasAccess(this)) {
-            permissionScreen.show(
-                "G9 shows the photos and videos on this phone, so it needs to be allowed to see " +
-                    "them. Nothing leaves the phone unless you share it.\n\nYou can allow all of them, or pick some.",
-            )
+            showAccessRequired()
             return
         }
         permissionScreen.hide()
@@ -206,8 +205,44 @@ class BrowseActivity : NineActivity() {
         }
     }
 
-    private fun onLoaded(items: List<GalleryItem>) {
-        if (isDestroyed) return
+    private fun showAccessRequired() {
+        watcher.stop()
+        clearGallery(unavailable = false)
+        permissionScreen.show(
+            "G9 shows the photos and videos on this phone, so it needs to be allowed to see " +
+                "them. Nothing leaves the phone unless you share it.\n\nYou can allow all of them, or pick some.",
+        )
+    }
+
+    private fun clearGallery(unavailable: Boolean) {
+        menuSheet.hide()
+        if (renameBox.isOpen) renameBox.close()
+        writeApproval.complete(false)
+        rows = emptyList()
+        byId = emptyMap()
+        marks.clear()
+        thumbs.rowOf = emptyMap()
+        thumbs.clear()
+        loaded = unavailable
+        readUnavailable = unavailable
+        rowListView.notifyDataChanged()
+        render()
+    }
+
+    private fun onLoaded(result: GalleryRead) {
+        if (isDestroyed || isFinishing) return
+        val hasAccess = GalleryStore.hasAccess(this)
+        if (!hasAccess) {
+            showAccessRequired()
+            return
+        }
+        val items = result.itemsIfAllowed(hasAccess)
+        if (items == null) {
+            clearGallery(unavailable = true)
+            return
+        }
+        if (readUnavailable) loaded = false
+        readUnavailable = false
         val oldSelection = selectedItem()?.id
         rows = buildGalleryRows(items, LocalDate.now())
         byId = items.associateBy { it.id }
@@ -238,15 +273,16 @@ class BrowseActivity : NineActivity() {
     private fun render() {
         thumbs.focusRow = rowListView.selectedIndex
         subtitle.text = when {
-            !loaded -> ""
+            !loaded || readUnavailable -> ""
             marks.size > 0 -> "${marks.size} marked"
             else -> galleryCount(byId.values) + if (scope == Scope.All && GalleryStore.hasPartialAccess(this)) " you allowed G9 to see" else ""
         }
         subtitle.visibility = if (subtitle.text.isEmpty()) View.GONE else View.VISIBLE
         status.visibility = if (loaded && rows.isNotEmpty()) View.GONE else View.VISIBLE
         if (loaded && rows.isEmpty()) {
-            status.text = when (scope) {
-                Scope.Trash -> "The trash is empty"
+            status.text = when {
+                readUnavailable -> "Couldn't load photos or videos"
+                scope == Scope.Trash -> "The trash is empty"
                 else -> "No photos or videos here"
             }
         }

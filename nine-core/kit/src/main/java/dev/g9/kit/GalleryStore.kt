@@ -70,8 +70,8 @@ object GalleryStore {
 
     /** Newest first. [bucketId] narrows it to one folder; [trashed] lists the trash instead. */
     @Suppress("DEPRECATION") // DATA: still the readable path on Android 14, used only when it is.
-    fun load(context: Context, bucketId: Long? = null, trashed: Boolean = false, limit: Int = RECENT_LIMIT): List<GalleryItem> {
-        if (trashed && !HAS_TRASH) return emptyList()
+    fun load(context: Context, bucketId: Long? = null, trashed: Boolean = false, limit: Int = RECENT_LIMIT): GalleryRead {
+        if (trashed && !HAS_TRASH) return GalleryRead.Available(emptyList())
         val projection = arrayOf(
             MediaStore.Files.FileColumns._ID,
             MediaStore.Files.FileColumns.MEDIA_TYPE,
@@ -117,7 +117,8 @@ object GalleryStore {
                     "${MediaStore.MediaColumns.DATE_ADDED} DESC",
                 )
             }
-            cursor?.use { c ->
+            val readable = cursor ?: return GalleryRead.Unavailable
+            readable.use { c ->
                 val col = projection.associateWith { c.getColumnIndexOrThrow(it) }
                 fun idx(name: String) = col.getValue(name)
                 while (items.size < limit && c.moveToNext()) {
@@ -144,8 +145,9 @@ object GalleryStore {
             }
         } catch (e: Exception) {
             Log.w("G9", "gallery query", e)
+            return GalleryRead.Unavailable
         }
-        return items
+        return GalleryRead.Available(items)
     }
 
     /** MediaStore's own cached thumbnail, the fast path for list rows. */

@@ -1,7 +1,7 @@
 package com.shomer.gallery
 
 import android.content.Intent
-import dev.g9.kit.GalleryItem
+import dev.g9.kit.GalleryRead
 import dev.g9.kit.GalleryStore
 import android.content.Context
 import java.time.Duration
@@ -24,7 +24,7 @@ sealed interface Scope {
     }
 
     /** Blocking, like [GalleryStore.load]. */
-    fun load(context: Context): List<GalleryItem> = when (this) {
+    fun load(context: Context): GalleryRead = when (this) {
         All -> GalleryStore.load(context)
         is Folder -> GalleryStore.load(context, bucketId = bucketId, limit = GalleryStore.ALL_LIMIT)
         Trash -> GalleryStore.load(context, trashed = true, limit = GalleryStore.ALL_LIMIT)

@@ -178,7 +178,10 @@ class RenameBox(context: Context, private val menuSheet: MenuSheet) : FrameLayou
             if (keyCode == KeyEvent.KEYCODE_BACK) {
                 if (event.action == KeyEvent.ACTION_DOWN) {
                     cancelKeyPress()
-                    backspace()
+                    renameBackDown(
+                        text.isNullOrEmpty(), event.repeatCount, event.isCanceled,
+                        deletePrevious = { backspace() }, close = { close() },
+                    )
                 }
                 return true
             }
@@ -254,10 +257,7 @@ class RenameBox(context: Context, private val menuSheet: MenuSheet) : FrameLayou
 
     private fun backspace() {
         val text = field.text
-        if (text.isEmpty()) {
-            close()
-            return
-        }
+        if (text.isEmpty()) return
         val range = renameBackspaceRange(text.length, field.selectionStart, field.selectionEnd) { caret ->
             val characters = BreakIterator.getCharacterInstance().apply { setText(text.toString()) }
             if (characters.isBoundary(caret)) characters.preceding(caret) else BreakIterator.DONE

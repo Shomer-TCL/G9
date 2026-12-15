@@ -14,6 +14,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import com.shomer.gallery.dpad.OkHold
 import com.shomer.gallery.dpad.isOk
 import dev.g9.kit.GalleryItem
@@ -49,14 +50,23 @@ class FileMenu(
 ) {
 
     fun copyTo(items: List<GalleryItem>) = pickFolder(items, "Copy") { folder ->
-        run(if (items.size == 1) "copied" else "copied ${items.size}", null) {
-            items.firstNotNullOfOrNull { MediaOps.copy(activity, it, folder) }
-        }
+        transfer(items, "copied", null) { MediaOps.copy(activity, it, folder) }
     }
 
     fun moveTo(items: List<GalleryItem>) = pickFolder(items, "Move") { folder ->
-        run(if (items.size == 1) "moved" else "moved ${items.size}", items) {
-            items.firstNotNullOfOrNull { MediaOps.move(activity, it, folder) }
+        transfer(items, "moved", items) { MediaOps.move(activity, it, folder) }
+    }
+
+    private fun transfer(
+        items: List<GalleryItem>,
+        successVerb: String,
+        needsYes: List<GalleryItem>?,
+        operation: (GalleryItem) -> String?,
+    ) {
+        val many = items.size > 1
+        val okText = if (many) "$successVerb ${items.size}" else successVerb
+        run(okText, needsYes, showBatchError = many) {
+            batchTransferFailure(items, successVerb, operation)
         }
     }
 
@@ -127,13 +137,24 @@ class FileMenu(
     }
 
     /** Gets the yes for [needsYes] (when not null), then does [work] in the background. */
-    private fun run(okText: String, needsYes: List<GalleryItem>?, after: () -> Unit = {}, work: () -> String?) {
+    private fun run(
+        okText: String,
+        needsYes: List<GalleryItem>?,
+        after: () -> Unit = {},
+        showBatchError: Boolean = false,
+        work: () -> String?,
+    ) {
         val go = {
             say("working…")
             activity.inBackground(work) { answer ->
                 say(answer ?: okText)
                 changed()
-                if (answer == null) after()
+                if (answer == null) {
+                    after()
+                } else if (showBatchError && !activity.isFinishing && activity.hasWindowFocus()) {
+                    // A refreshed list can replace the hint, and the user can turn this hint bar off.
+                    Toast.makeText(activity, answer, Toast.LENGTH_LONG).show()
+                }
             }
         }
         if (needsYes == null) {

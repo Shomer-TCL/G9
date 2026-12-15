@@ -44,6 +44,7 @@ class FileMenu(
     private val menuSheet: MenuSheet,
     private val renameBox: RenameBox,
     private val say: (String) -> Unit,
+    private val currentIds: () -> List<Long>,
     private val changed: () -> Unit,
 ) {
 
@@ -84,24 +85,46 @@ class FileMenu(
         activity.inBackground({ MediaOps.setWallpaper(activity, item, which) }) { say(it ?: "wallpaper set") }
     }
 
-    private fun pickFolder(items: List<GalleryItem>, verb: String, onPick: (String) -> Unit) {
-        if (items.isEmpty()) return
-        val anyVideo = items.any { it.isVideo }
-        activity.inBackground({
-            folders = MediaOps.folderChoices(activity, anyVideo)
-            null
-        }) {
-            val list = folders
-            if (list.isEmpty()) {
-                say("no folders found")
-                return@inBackground
-            }
-            val count = if (items.size == 1) "" else " ${items.size}"
-            menuSheet.show(list.map { path -> MenuItem(path.trimEnd('/')) { onPick(path) } }, "$verb$count to which folder?")
-        }
-    }
+    private val folderRequests = FolderPickerRequests()
 
-    @Volatile private var folders: List<String> = emptyList()
+    fun cancelFolderRequest() = folderRequests.cancel()
+
+    private fun canUseFolderPicker(): Boolean =
+        !activity.isFinishing && !activity.isDestroyed && activity.hasWindowFocus() &&
+            !menuSheet.isShowing && !renameBox.isOpen
+
+    private fun pickFolder(items: List<GalleryItem>, verb: String, onPick: (String) -> Unit) {
+        if (items.isEmpty() || !canUseFolderPicker()) return
+        val ids = items.map { it.id }
+        if (ids != currentIds()) return
+        val request = folderRequests.begin(ids)
+        val anyVideo = items.any { it.isVideo }
+        Thread {
+            val result = try {
+                Result.success(MediaOps.folderChoices(activity, anyVideo).toList())
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            activity.runOnUiThread {
+                if (!folderRequests.accepts(request, currentIds(), canUseFolderPicker())) return@runOnUiThread
+                val paths = result.getOrNull()
+                if (paths.isNullOrEmpty()) {
+                    folderRequests.cancel()
+                    say(if (paths == null) "couldn't load folders" else "no folders found")
+                    return@runOnUiThread
+                }
+                val count = if (items.size == 1) "" else " ${items.size}"
+                menuSheet.show(
+                    paths.map { path ->
+                        MenuItem(path.trimEnd('/')) {
+                            if (folderRequests.consume(request, currentIds(), canUseFolderPicker())) onPick(path)
+                        }
+                    },
+                    "$verb$count to which folder?",
+                )
+            }
+        }.start()
+    }
 
     /** Gets the yes for [needsYes] (when not null), then does [work] in the background. */
     private fun run(okText: String, needsYes: List<GalleryItem>?, after: () -> Unit = {}, work: () -> String?) {

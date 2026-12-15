@@ -126,7 +126,10 @@ class BrowseActivity : NineActivity() {
         hintBar = HintBar(this)
         menuSheet = MenuSheet(this)
         renameBox = RenameBox(this, menuSheet)
-        fileMenu = FileMenu(this, writeApproval, menuSheet, renameBox, say = { hintBar.setText(it) }) {
+        fileMenu = FileMenu(
+            this, writeApproval, menuSheet, renameBox,
+            say = { hintBar.setText(it) }, currentIds = { chosen().map { it.id } },
+        ) {
             marks.clear()
             reloader.request()
         }
@@ -170,6 +173,7 @@ class BrowseActivity : NineActivity() {
     }
 
     override fun onPause() {
+        fileMenu.cancelFolderRequest()
         okHold.cancel()
         renameBox.cancelKeyPress()
         super.onPause()
@@ -179,6 +183,7 @@ class BrowseActivity : NineActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) {
+            if (::fileMenu.isInitialized) fileMenu.cancelFolderRequest()
             okHold.cancel()
             if (::renameBox.isInitialized) renameBox.cancelKeyPress()
         }
@@ -340,14 +345,19 @@ class BrowseActivity : NineActivity() {
             return true
         }
         when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> rowListView.moveSelection(-1)
-            KeyEvent.KEYCODE_DPAD_DOWN -> rowListView.moveSelection(1)
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                fileMenu.cancelFolderRequest()
+                rowListView.moveSelection(if (keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1)
+            }
             KeyEvent.KEYCODE_MENU -> if (event.repeatCount == 0) openMenu()
-            KeyEvent.KEYCODE_BACK -> if (marks.size > 0) {
-                marks.clear()
-                rowListView.notifyDataChanged()
-            } else {
-                finish()
+            KeyEvent.KEYCODE_BACK -> {
+                fileMenu.cancelFolderRequest()
+                if (marks.size > 0) {
+                    marks.clear()
+                    rowListView.notifyDataChanged()
+                } else {
+                    finish()
+                }
             }
             else -> return super.onKeyDown(keyCode, event)
         }
@@ -367,6 +377,7 @@ class BrowseActivity : NineActivity() {
     // ── Actions ─────────────────────────────────────────────────────────────────────────────
 
     private fun openViewer(item: GalleryItem, slideshow: Boolean = false) {
+        fileMenu.cancelFolderRequest()
         @Suppress("DEPRECATION") // Activity's own result API: the suite uses no AndroidX.
         startActivityForResult(ViewerActivity.intentFor(this, scope, item.id, slideshow), REQUEST_VIEWER)
     }
@@ -392,6 +403,7 @@ class BrowseActivity : NineActivity() {
     }
 
     private fun openMenu() {
+        fileMenu.cancelFolderRequest()
         val items = mutableListOf<MenuItem>()
         val chosen = chosen()
         val count = if (marks.size > 0) " ${marks.size} marked" else ""

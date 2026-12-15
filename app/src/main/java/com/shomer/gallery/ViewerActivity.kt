@@ -162,7 +162,10 @@ class ViewerActivity : NineActivity() {
         hintBar = HintBar(this)
         menuSheet = MenuSheet(this)
         renameBox = RenameBox(this, menuSheet)
-        fileMenu = FileMenu(this, writeApproval, menuSheet, renameBox, say = { hintBar.setText(it) }) { reloadList() }
+        fileMenu = FileMenu(
+            this, writeApproval, menuSheet, renameBox,
+            say = { hintBar.setText(it) }, currentIds = { listOfNotNull((shown as? Shown.Item)?.item?.id) },
+        ) { reloadList() }
         val stage = FrameLayout(this).apply {
             setBackgroundColor(0xFF000000.toInt())
             val full = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -210,6 +213,7 @@ class ViewerActivity : NineActivity() {
     }
 
     override fun onPause() {
+        fileMenu.cancelFolderRequest()
         okHold.cancel()
         renameBox.cancelKeyPress()
         slideshowExitPress.cancel()
@@ -224,6 +228,7 @@ class ViewerActivity : NineActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) {
+            if (::fileMenu.isInitialized) fileMenu.cancelFolderRequest()
             okHold.cancel()
             if (::renameBox.isInitialized) renameBox.cancelKeyPress()
             slideshowExitPress.cancel()
@@ -438,6 +443,7 @@ class ViewerActivity : NineActivity() {
 
     /** -1 newer (up the list), +1 older. */
     private fun step(direction: Int) {
+        fileMenu.cancelFolderRequest()
         if (shown !is Shown.Item || items.isEmpty()) return
         val next = index + direction
         if (next !in items.indices) {
@@ -584,6 +590,7 @@ class ViewerActivity : NineActivity() {
     // ── Menu and actions ────────────────────────────────────────────────────────────────────
 
     private fun openMenu() {
+        fileMenu.cancelFolderRequest()
         val current = shown ?: return
         val rows = mutableListOf<MenuItem>()
         if (current.isVideo && videoReady) {

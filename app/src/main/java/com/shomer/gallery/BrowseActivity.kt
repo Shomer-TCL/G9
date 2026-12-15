@@ -171,6 +171,7 @@ class BrowseActivity : NineActivity() {
 
     override fun onPause() {
         okHold.cancel()
+        renameBox.cancelKeyPress()
         super.onPause()
         watcher.stop()
     }
@@ -179,6 +180,7 @@ class BrowseActivity : NineActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) {
             okHold.cancel()
+            if (::renameBox.isInitialized) renameBox.cancelKeyPress()
         }
     }
 

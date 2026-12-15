@@ -211,6 +211,7 @@ class ViewerActivity : NineActivity() {
 
     override fun onPause() {
         okHold.cancel()
+        renameBox.cancelKeyPress()
         slideshowExitPress.cancel()
         lifetime.pause()
         super.onPause()
@@ -224,6 +225,7 @@ class ViewerActivity : NineActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) {
             okHold.cancel()
+            if (::renameBox.isInitialized) renameBox.cancelKeyPress()
             slideshowExitPress.cancel()
         }
     }

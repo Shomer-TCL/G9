@@ -1,5 +1,7 @@
 package com.shomer.gallery
 
+import android.icu.text.BreakIterator
+
 import android.app.Activity
 import android.content.Context
 import android.text.InputType
@@ -12,6 +14,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.shomer.gallery.dpad.OkHold
 import com.shomer.gallery.dpad.isOk
 import dev.g9.kit.GalleryItem
 import dev.g9.kit.GalleryStore
@@ -123,13 +126,16 @@ class FileMenu(
 class RenameBox(context: Context, private val menuSheet: MenuSheet) : FrameLayout(context) {
 
     private var onSave: ((String) -> Unit)? = null
-    private var okPressed = false
+    private val savePress = OkHold()
 
     private val field = object : EditText(context) {
         override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean {
             // Before the keyboard can take Back to hide itself.
             if (keyCode == KeyEvent.KEYCODE_BACK) {
-                if (event.action == KeyEvent.ACTION_DOWN) backspace()
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    cancelKeyPress()
+                    backspace()
+                }
                 return true
             }
             return super.onKeyPreIme(keyCode, event)
@@ -175,7 +181,7 @@ class RenameBox(context: Context, private val menuSheet: MenuSheet) : FrameLayou
 
     fun open(start: String, onSave: (String) -> Unit) {
         this.onSave = onSave
-        okPressed = false
+        cancelKeyPress()
         field.setText(start)
         field.setSelection(start.length)
         visibility = View.VISIBLE
@@ -185,7 +191,10 @@ class RenameBox(context: Context, private val menuSheet: MenuSheet) : FrameLayou
         }
     }
 
+    fun cancelKeyPress() = savePress.cancel()
+
     fun close() {
+        cancelKeyPress()
         (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(field.windowToken, 0)
         field.clearFocus()
         visibility = View.GONE
@@ -205,13 +214,11 @@ class RenameBox(context: Context, private val menuSheet: MenuSheet) : FrameLayou
             close()
             return
         }
-        val end = field.selectionEnd.coerceIn(0, text.length)
-        val start = field.selectionStart.coerceIn(0, text.length)
-        when {
-            start != end -> text.delete(minOf(start, end), maxOf(start, end))
-            end > 0 -> text.delete(end - 1, end)
-            else -> text.delete(0, 1)
-        }
+        val range = renameBackspaceRange(text.length, field.selectionStart, field.selectionEnd) { caret ->
+            val characters = BreakIterator.getCharacterInstance().apply { setText(text.toString()) }
+            if (characters.isBoundary(caret)) characters.preceding(caret) else BreakIterator.DONE
+        } ?: return
+        text.delete(range.start, range.end)
     }
 
     /** For the activity's dispatchKeyEvent, before super: OK and the menu key. Typing and Back
@@ -221,10 +228,11 @@ class RenameBox(context: Context, private val menuSheet: MenuSheet) : FrameLayou
         if (isOk(event.keyCode)) {
             // Saves on release, but only for a press made in the box: the UP left over from
             // choosing "Rename" on the menu (which acts on DOWN) must not save at once.
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) okPressed = true
-            if (event.action == KeyEvent.ACTION_UP && okPressed && !event.isCanceled) save()
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) savePress.down(event)
+            if (event.action == KeyEvent.ACTION_UP && savePress.up(event)) save()
             return true
         }
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) cancelKeyPress()
         when (event.keyCode) {
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SOFT_LEFT -> {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {

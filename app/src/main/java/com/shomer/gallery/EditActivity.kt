@@ -143,8 +143,8 @@ class EditActivity : NineActivity() {
     private fun nudge(dx: Int, dy: Int) {
         val box = crop ?: return
         if (sizing) {
-            box.right = (box.right + dx * NUDGE).coerceIn(box.left + MIN_CROP, 1f)
-            box.bottom = (box.bottom + dy * NUDGE).coerceIn(box.top + MIN_CROP, 1f)
+            box.right = resizeCropEdge(box.left, box.right, dx * NUDGE, MIN_CROP)
+            box.bottom = resizeCropEdge(box.top, box.bottom, dy * NUDGE, MIN_CROP)
         } else {
             val mx = (dx * NUDGE).coerceIn(-box.left, 1f - box.right)
             val my = (dy * NUDGE).coerceIn(-box.top, 1f - box.bottom)

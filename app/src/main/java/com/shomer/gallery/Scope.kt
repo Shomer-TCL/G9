@@ -4,7 +4,9 @@ import android.content.Intent
 import dev.g9.kit.GalleryRead
 import dev.g9.kit.GalleryStore
 import android.content.Context
-import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 /** Which photos and videos a list or the viewer walks through: all of them, one folder, or the
  *  trash. Travels between screens as intent extras. */
@@ -53,9 +55,11 @@ internal val Scope.queryLimit: Int
     get() = if (this == Scope.All) GalleryStore.RECENT_LIMIT else GalleryStore.ALL_LIMIT
 
 /** "gone in 12 days" for something in the trash, as Android will delete it on its own. */
-fun trashExpiry(expiresAtMs: Long, nowMs: Long): String {
+fun trashExpiry(expiresAtMs: Long, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): String {
     if (expiresAtMs <= 0) return ""
-    val days = Duration.ofMillis(expiresAtMs - nowMs).toDays()
+    val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+    val expiryDate = Instant.ofEpochMilli(expiresAtMs).atZone(zone).toLocalDate()
+    val days = ChronoUnit.DAYS.between(today, expiryDate)
     return when {
         days <= 0 -> "gone today"
         days == 1L -> "gone tomorrow"

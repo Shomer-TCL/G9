@@ -425,12 +425,14 @@ class BrowseActivity : NineActivity() {
             items += MenuItem("Slideshow") { selectedItem()?.let { openViewer(it, slideshow = true) } }
         }
         selectedItem()?.let { item ->
-            items += MenuItem(if (marks.isMarked(item.id)) "Unmark" else "Mark") {
-                marks.toggle(item.id)
-                rowListView.notifyDataChanged()
-                render()
+            val anchor = item.id
+            val shouldMark = !marks.isMarked(anchor)
+            items += MenuItem(if (shouldMark) "Mark" else "Unmark") {
+                refreshAfterMark(setGalleryMark(marks, byId, anchor, shouldMark))
             }
-            items += MenuItem("Mark this day") { markDayOf(rowListView.selectedIndex) }
+            items += MenuItem("Mark this day") {
+                refreshAfterMark(markGalleryDay(marks, rows, anchor))
+            }
         }
         if (marks.size > 0) {
             items += MenuItem("Clear marks") {
@@ -447,15 +449,10 @@ class BrowseActivity : NineActivity() {
         menuSheet.show(items)
     }
 
-    /** Marks every item under the selection's day header. */
-    private fun markDayOf(index: Int) {
-        var start = index
-        while (start > 0 && rows[start] !is GalleryRow.DayHeader) start--
-        var i = start + 1
-        while (i < rows.size && rows[i] is GalleryRow.Item) {
-            val id = (rows[i] as GalleryRow.Item).item.id
-            if (!marks.isMarked(id)) marks.toggle(id)
-            i++
+    private fun refreshAfterMark(anchorPresent: Boolean) {
+        if (!anchorPresent) {
+            hintBar.setText("that item is no longer in this list")
+            return
         }
         rowListView.notifyDataChanged()
         render()

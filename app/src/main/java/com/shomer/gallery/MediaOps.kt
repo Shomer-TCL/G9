@@ -317,11 +317,17 @@ object MediaOps {
     private fun quality(format: Bitmap.CompressFormat) = if (format == Bitmap.CompressFormat.PNG) 100 else 92
 
     /** The photo upright (EXIF applied), whole or sampled down to about [maxSide]. */
-    fun decodeFull(context: Context, uri: Uri, maxSide: Int = 0): Bitmap? = try {
+    fun decodeFull(context: Context, uri: Uri, maxSide: Int = 0, requireUnsampled: Boolean = false): Bitmap? = try {
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            if (maxSide > 0) decoder.setTargetSampleSize(GalleryStore.sampleSize(info.size, maxSide))
+            if (maxSide > 0) {
+                val sample = GalleryStore.sampleSize(info.size, maxSide)
+                if (requireUnsampled && sample != 1) throw WouldDownsample()
+                decoder.setTargetSampleSize(sample)
+            }
         }
+    } catch (_: WouldDownsample) {
+        null
     } catch (e: Exception) {
         Log.w("G9", "decode", e)
         null
@@ -329,6 +335,8 @@ object MediaOps {
         Log.w("G9", "decode: out of memory", e)
         null
     }
+
+    private class WouldDownsample : RuntimeException()
 
     private fun rescan(context: Context, vararg paths: String?) {
         val real = paths.filterNotNull()

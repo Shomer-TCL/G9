@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.Intent
 import android.content.IntentSender
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
 import android.util.Log
 
@@ -64,13 +65,19 @@ object Actions {
 
     /** Asks Android to move [uris] to the trash ([trash] true) or back out of it. The answer comes
      *  to the activity's onActivityResult with [REQUEST_TRASH] / [REQUEST_RESTORE]. */
-    fun requestTrash(activity: Activity, uris: List<Uri>, trash: Boolean): Boolean = launch(activity, if (trash) REQUEST_TRASH else REQUEST_RESTORE) {
-        MediaStore.createTrashRequest(activity.contentResolver, uris, trash).intentSender
+    fun requestTrash(activity: Activity, uris: List<Uri>, trash: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        return launch(activity, if (trash) REQUEST_TRASH else REQUEST_RESTORE) {
+            MediaStore.createTrashRequest(activity.contentResolver, uris, trash).intentSender
+        }
     }
 
     /** Asks Android to delete [uris] for good — offered only in the trash. */
-    fun requestDelete(activity: Activity, uris: List<Uri>): Boolean = launch(activity, REQUEST_DELETE) {
-        MediaStore.createDeleteRequest(activity.contentResolver, uris).intentSender
+    fun requestDelete(activity: Activity, uris: List<Uri>): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        return launch(activity, REQUEST_DELETE) {
+            MediaStore.createDeleteRequest(activity.contentResolver, uris).intentSender
+        }
     }
 
     private fun launch(activity: Activity, requestCode: Int, sender: () -> IntentSender): Boolean = try {

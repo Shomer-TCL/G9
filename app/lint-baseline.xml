@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint">
+
+    <!-- SDK 36 is intentionally pinned. Keep strict lint for other findings. -->
+    <issue
+        id="GradleDependency"
+        message="A newer version of compileSdk than 36 is available: 37"
+        errorLine1="    compileSdk = 36"
+        errorLine2="    ~~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle.kts"
+            line="17"
+            column="5"/>
+    </issue>
+
+</issues>

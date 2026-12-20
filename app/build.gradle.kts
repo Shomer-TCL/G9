@@ -61,6 +61,7 @@ android {
     }
 
     lint {
+        baseline = file("lint-baseline.xml")
         // Like every Nine app: English-only, screens built in code from string literals.
         disable += "SetTextI18n"
         // targetSdk 34 is deliberate: the Nine suite targets exactly the Android 14 keypad phones
@@ -74,6 +75,7 @@ android {
 dependencies {
     implementation(project(":core"))
     implementation(project(":kit"))
+    implementation("androidx.exifinterface:exifinterface:1.4.2")
     testImplementation("junit:junit:4.13.2")
 }
 

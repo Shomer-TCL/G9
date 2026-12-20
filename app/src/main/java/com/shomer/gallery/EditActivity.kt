@@ -380,6 +380,8 @@ class EditActivity : NineActivity() {
     private inner class EditCanvas(context: Context) : View(context) {
         private val picturePaint = Paint(Paint.FILTER_BITMAP_FLAG)
         private val shade = Paint().apply { color = 0x99000000.toInt() }
+        private val dest = RectF()
+        private val r = RectF()
         private val edge = Paint().apply {
             style = Paint.Style.STROKE
             strokeWidth = dp(2).toFloat()
@@ -392,10 +394,10 @@ class EditActivity : NineActivity() {
             val h = bitmap.height * scale
             val left = (width - w) / 2
             val top = (height - h) / 2
-            val dest = RectF(left, top, left + w, top + h)
+            dest.set(left, top, left + w, top + h)
             c.drawBitmap(bitmap, null, dest, picturePaint)
             val box = crop ?: return
-            val r = RectF(left + box.left * w, top + box.top * h, left + box.right * w, top + box.bottom * h)
+            r.set(left + box.left * w, top + box.top * h, left + box.right * w, top + box.bottom * h)
             c.drawRect(dest.left, dest.top, dest.right, r.top, shade)
             c.drawRect(dest.left, r.bottom, dest.right, dest.bottom, shade)
             c.drawRect(dest.left, r.top, r.left, r.bottom, shade)

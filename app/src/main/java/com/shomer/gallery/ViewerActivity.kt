@@ -174,7 +174,7 @@ class ViewerActivity : NineActivity() {
         }
         hintBar = HintBar(this)
         menuSheet = MenuSheet(this)
-        renameBox = RenameBox(this, menuSheet)
+        renameBox = RenameBox(this)
         fileMenu = FileMenu(
             this, writeApproval, menuSheet, renameBox,
             say = { hintBar.setText(it) }, currentIds = { listOfNotNull((shown as? Shown.Item)?.item?.id) },
@@ -504,7 +504,7 @@ class ViewerActivity : NineActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // The name box takes OK and the menu key itself; typing and Back go on to it.
-        if (!menuSheet.isShowing && renameBox.intercept(event)) return true
+        if (!menuSheet.isShowing && renameBox.intercept(event, menuSheet)) return true
         // A slideshow stops on any key; the rest of that same press must not act on the viewer.
         val key = PressKey(event)
         if (slideshowExitPress.consume(key, up = event.action == KeyEvent.ACTION_UP)) return true

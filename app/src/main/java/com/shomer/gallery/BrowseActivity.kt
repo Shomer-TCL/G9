@@ -126,7 +126,7 @@ class BrowseActivity : NineActivity() {
         }
         hintBar = HintBar(this)
         menuSheet = MenuSheet(this)
-        renameBox = RenameBox(this, menuSheet)
+        renameBox = RenameBox(this)
         fileMenu = FileMenu(
             this, writeApproval, menuSheet, renameBox,
             say = { hintBar.setText(it) }, currentIds = { chosen().map { it.id } },
@@ -316,7 +316,7 @@ class BrowseActivity : NineActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // The name box takes OK and the menu key itself; typing and Back go on to it.
-        if (!menuSheet.isShowing && renameBox.intercept(event)) return true
+        if (!menuSheet.isShowing && renameBox.intercept(event, menuSheet)) return true
         return super.dispatchKeyEvent(event)
     }
 

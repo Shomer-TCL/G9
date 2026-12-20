@@ -167,7 +167,7 @@ class FileMenu(
 
 /** A one-line name box over the screen. Keys: type with the keypad, Back deletes a letter
  *  (and closes the box when it's empty), OK saves, the left soft key offers Save or Cancel. */
-class RenameBox(context: Context, private val menuSheet: MenuSheet) : FrameLayout(context) {
+class RenameBox(context: Context) : FrameLayout(context) {
 
     private var onSave: ((String) -> Unit)? = null
     private val savePress = OkHold()
@@ -267,7 +267,7 @@ class RenameBox(context: Context, private val menuSheet: MenuSheet) : FrameLayou
 
     /** For the activity's dispatchKeyEvent, before super: OK and the menu key. Typing and Back
      *  go on to the box itself. @return true if handled. */
-    fun intercept(event: KeyEvent): Boolean {
+    fun intercept(event: KeyEvent, menuSheet: MenuSheet): Boolean {
         if (!isOpen) return false
         if (isOk(event.keyCode)) {
             // Saves on release, but only for a press made in the box: the UP left over from

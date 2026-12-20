@@ -37,6 +37,16 @@ NineTailsFlip, which uses the look and keys of Timo Furrer's
 | Left soft key (or Menu) | The menu for the current screen: every action is there |
 | Right soft key (or Back) | Back |
 
+## ROM prerequisites
+
+Gallery is a regular app (`com.shomer.gallery`, Android 10 or later). It does not
+need a platform signature, `privapp-permissions` XML, Shomer service, or vendor API.
+On Android 11 grant the usual storage/media permission and keep MediaStore and the
+system trash confirmation available. On Android 13 and later, grant Photos and
+Videos as appropriate; Android may allow access only to selected items.
+The launcher is `com.shomer.gallery.BrowseActivity`. Android's regular gallery and
+`content://` intent resolution is enough for integration.
+
 ## Build
 
 Requirements: JDK 17+, Android SDK (compileSdk 36).
@@ -45,9 +55,14 @@ Requirements: JDK 17+, Android SDK (compileSdk 36).
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. The optional
-GitHub Actions **Android checks** workflow runs the same checks on manual
-dispatch; it has read-only repository access and does not sign or publish releases.
+The debug APK is `app/build/outputs/apk/debug/app-debug.apk`.
+
+[Emulator E2E](https://github.com/Shomer-TCL/G9/actions/workflows/android-e2e.yml)
+runs manually or when its workflow file changes on main. It builds a debug APK, indexes a generated PNG, opens and decodes it using keypad input, then cancels Android’s trash confirmation and verifies the file remains.
+The workflow needs no release key, does not publish an APK, and does not replace
+physical Flip 2 testing.
+
+Signing and release publishing are manual.
 
 `:app:assembleRelease` writes `app/build/outputs/apk/release/app-release.apk`.
 R8 minification and resource shrinking are both disabled. The build uses the

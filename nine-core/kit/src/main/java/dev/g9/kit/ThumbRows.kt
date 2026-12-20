@@ -128,6 +128,7 @@ class ThumbnailLoader(
     private val executor = Executors.newSingleThreadExecutor()
     private val cache = LruCache<Long, Bitmap>(cacheSize)
     private val loading = HashSet<Long>()
+    private val epoch = ThumbnailEpoch()
 
     /** Which row each item is in, and which row is selected — read on the loader's thread. */
     @Volatile var rowOf: Map<Long, Int> = emptyMap()
@@ -141,11 +142,14 @@ class ThumbnailLoader(
     fun get(key: Long, load: () -> Bitmap?): Bitmap? {
         cache.get(key)?.let { return it }
         if (closed || !loading.add(key)) return null
+        val issued = epoch.snapshot()
         executor.execute {
+            if (!epoch.isCurrent(issued)) return@execute
             val row = rowOf[key]
             val wanted = row == null || abs(row - focusRow) <= windowRows
             val bitmap = if (wanted) load() else null
             main.post {
+                if (!epoch.isCurrent(issued)) return@post
                 loading.remove(key)
                 if (closed || bitmap == null) return@post
                 cache.put(key, bitmap)
@@ -157,9 +161,16 @@ class ThumbnailLoader(
 
     fun peek(key: Long): Bitmap? = cache.get(key)
 
+    /** Clears visible items and pending results without closing the loader for future reads. */
+    fun clear() {
+        epoch.invalidate()
+        cache.evictAll()
+        loading.clear()
+    }
+
     fun close() {
         closed = true
+        clear()
         executor.shutdownNow()
-        cache.evictAll()
     }
 }

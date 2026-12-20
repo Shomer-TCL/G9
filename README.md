@@ -11,9 +11,10 @@ NineTailsFlip, which uses the look and keys of Timo Furrer's
 
 ## What it does
 
-- Every photo and video, newest first under day headers; each row shows a
-  thumbnail, the time, the folder, size and dimensions. The list follows
-  MediaStore live.
+- Home shows up to the newest 5,000 photos and videos Android lets G9 see,
+  grouped by day. Each row shows a thumbnail, the time, the folder, size and
+  dimensions. The list updates as media changes. Use Folders to browse a
+  particular folder.
 - Folders, most recently added-to first, and the trash.
 - Full screen: photos zoom and pan; videos play, pause and seek; GIFs and
   animated WebP play; details (name, date, size, folder, path); slideshow.
@@ -41,13 +42,20 @@ NineTailsFlip, which uses the look and keys of Timo Furrer's
 Requirements: JDK 17+, Android SDK (compileSdk 36).
 
 ```sh
-./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-The APK is `app/build/outputs/apk/debug/app-debug.apk`. `:app:assembleRelease`
-(R8 minified) writes `app/build/outputs/apk/release/app-release.apk`, signed
-with the key in `app/keystore.properties` if that file exists, otherwise with
-the debug key.
+The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. The optional
+GitHub Actions **Android checks** workflow runs the same checks on manual
+dispatch; it has read-only repository access and does not sign or publish releases.
+
+`:app:assembleRelease` writes `app/build/outputs/apk/release/app-release.apk`.
+R8 minification and resource shrinking are both disabled. The build uses the
+key in `app/keystore.properties` when present and otherwise uses a debug key
+for local testing only. Before distributing a release, use the intended
+release key and verify the APK with `apksigner verify --print-certs`, checking
+the signing certificate against the previous release. Test opening shared
+photos and videos on a device, including files whose access has been revoked.
 
 ## Project structure
 

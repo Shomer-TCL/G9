@@ -84,30 +84,44 @@ object MediaOps {
     fun saveOver(context: Context, item: GalleryItem, bitmap: Bitmap): String? {
         val format = formatFor(item.mimeType) ?: return "can only save over JPEG, PNG and WebP; save as a copy"
         return try {
-            val r = writeOver(context, item, bitmap, format)
-            // The new pixels are already upright: an old orientation tag would turn them again.
-            if (r == null && item.mimeType == "image/jpeg") {
-                context.contentResolver.openFileDescriptor(GalleryStore.contentUri(item), "rw")?.use { pfd ->
-                    val exif = ExifInterface(pfd.fileDescriptor)
-                    exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
-                    exif.saveAttributes()
-                }
-                rescan(context, item.path)
-            }
-            r
+            writeOver(context, item, bitmap, format, normalizeJpeg = item.mimeType == "image/jpeg")
         } catch (e: Exception) {
             Log.w("G9", "save over", e)
             "couldn't save: ${e.javaClass.simpleName}"
         }
     }
 
-    private fun writeOver(context: Context, item: GalleryItem, bitmap: Bitmap, format: Bitmap.CompressFormat): String? {
-        val uri = GalleryStore.contentUri(item)
-        context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
-            if (!bitmap.compress(format, quality(format), out)) return "couldn't write the photo"
-        } ?: return "couldn't open the photo"
-        rescan(context, item.path)
-        return null
+    private fun writeOver(
+        context: Context,
+        item: GalleryItem,
+        bitmap: Bitmap,
+        format: Bitmap.CompressFormat,
+        normalizeJpeg: Boolean = false,
+    ): String? {
+        val staged = File.createTempFile("g9-replacement-", ".tmp", context.cacheDir)
+        try {
+            // Finish encoding before opening the original in truncating mode.
+            staged.outputStream().use { out ->
+                if (!bitmap.compress(format, quality(format), out)) return "couldn't prepare the photo; original unchanged"
+            }
+            if (normalizeJpeg) {
+                val exif = ExifInterface(staged.absolutePath)
+                exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+                exif.saveAttributes()
+            }
+            if (staged.length() == 0L) return "couldn't prepare the photo; original unchanged"
+            val uri = GalleryStore.contentUri(item)
+            staged.inputStream().use { input ->
+                // Providers do not promise atomic replacement once this stream is opened.
+                context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                    input.copyTo(out)
+                } ?: return "couldn't open the photo"
+            }
+            rescan(context, item.path)
+            return null
+        } finally {
+            staged.delete()
+        }
     }
 
     // ── Rename, move, copy ──────────────────────────────────────────────────────────────────
@@ -317,11 +331,17 @@ object MediaOps {
     private fun quality(format: Bitmap.CompressFormat) = if (format == Bitmap.CompressFormat.PNG) 100 else 92
 
     /** The photo upright (EXIF applied), whole or sampled down to about [maxSide]. */
-    fun decodeFull(context: Context, uri: Uri, maxSide: Int = 0): Bitmap? = try {
+    fun decodeFull(context: Context, uri: Uri, maxSide: Int = 0, requireUnsampled: Boolean = false): Bitmap? = try {
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            if (maxSide > 0) decoder.setTargetSampleSize(GalleryStore.sampleSize(info.size, maxSide))
+            if (maxSide > 0) {
+                val sample = GalleryStore.sampleSize(info.size, maxSide)
+                if (requireUnsampled && sample != 1) throw WouldDownsample()
+                decoder.setTargetSampleSize(sample)
+            }
         }
+    } catch (_: WouldDownsample) {
+        null
     } catch (e: Exception) {
         Log.w("G9", "decode", e)
         null
@@ -329,6 +349,8 @@ object MediaOps {
         Log.w("G9", "decode: out of memory", e)
         null
     }
+
+    private class WouldDownsample : RuntimeException()
 
     private fun rescan(context: Context, vararg paths: String?) {
         val real = paths.filterNotNull()

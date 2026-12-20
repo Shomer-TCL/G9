@@ -2,6 +2,7 @@ package com.shomer.gallery
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
@@ -14,6 +15,7 @@ import android.widget.TextView
 import com.shomer.gallery.dpad.OkHold
 import com.shomer.gallery.dpad.isOk
 import dev.g9.kit.GalleryItem
+import dev.g9.kit.GalleryRead
 import dev.g9.kit.GalleryMarks
 import dev.g9.kit.GalleryRow
 import dev.g9.kit.GalleryStore
@@ -47,14 +49,17 @@ private const val REQUEST_MEDIA = 300
  *  newest first under day headers, one row each with its thumbnail. It follows MediaStore live:
  *  a photo just taken, or one a messenger saved, shows up without leaving the screen. */
 class BrowseActivity : NineActivity() {
+    private val writeApproval = WriteApproval()
 
     private lateinit var scope: Scope
     private var rows: List<GalleryRow> = emptyList()
     private var byId: Map<Long, GalleryItem> = emptyMap()
     private val marks = GalleryMarks()
     private var loaded = false
+    private var readUnavailable = false
+    private var mayBeLimited = false
     /** The item to land on after the next load: the one the viewer was showing when it closed. */
-    private var pendingSelect = 0L
+    private val viewerReturn = ViewerReturnSelection()
 
     private lateinit var title: TextView
     private lateinit var subtitle: TextView
@@ -122,7 +127,10 @@ class BrowseActivity : NineActivity() {
         hintBar = HintBar(this)
         menuSheet = MenuSheet(this)
         renameBox = RenameBox(this, menuSheet)
-        fileMenu = FileMenu(this, menuSheet, renameBox, say = { hintBar.setText(it) }) {
+        fileMenu = FileMenu(
+            this, writeApproval, menuSheet, renameBox,
+            say = { hintBar.setText(it) }, currentIds = { chosen().map { it.id } },
+        ) {
             marks.clear()
             reloader.request()
         }
@@ -157,10 +165,7 @@ class BrowseActivity : NineActivity() {
     override fun onResume() {
         super.onResume()
         if (!GalleryStore.hasAccess(this)) {
-            permissionScreen.show(
-                "G9 shows the photos and videos on this phone, so it needs to be allowed to see " +
-                    "them. Nothing leaves the phone unless you share it.\n\nYou can allow all of them, or pick some.",
-            )
+            showAccessRequired()
             return
         }
         permissionScreen.hide()
@@ -169,11 +174,24 @@ class BrowseActivity : NineActivity() {
     }
 
     override fun onPause() {
+        fileMenu.cancelFolderRequest()
+        okHold.cancel()
+        renameBox.cancelKeyPress()
         super.onPause()
         watcher.stop()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) {
+            if (::fileMenu.isInitialized) fileMenu.cancelFolderRequest()
+            okHold.cancel()
+            if (::renameBox.isInitialized) renameBox.cancelKeyPress()
+        }
+    }
+
     override fun onDestroy() {
+        writeApproval.destroy()
         super.onDestroy()
         thumbs.close()
     }
@@ -185,7 +203,7 @@ class BrowseActivity : NineActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (Actions.onWriteResult(requestCode, resultCode)) return
+        if (Actions.onWriteResult(this, writeApproval, requestCode, resultCode)) return
         when (requestCode) {
             Actions.REQUEST_TRASH, Actions.REQUEST_RESTORE, Actions.REQUEST_DELETE -> {
                 if (resultCode == RESULT_OK) {
@@ -200,14 +218,49 @@ class BrowseActivity : NineActivity() {
                 }
                 reloader.request()
             }
-            REQUEST_VIEWER -> pendingSelect = data?.getLongExtra(ViewerActivity.RESULT_ITEM_ID, 0L) ?: 0L
+            REQUEST_VIEWER -> viewerReturn.set(data?.getLongExtra(ViewerActivity.RESULT_ITEM_ID, 0L))
         }
     }
 
-    private fun onLoaded(items: List<GalleryItem>) {
-        if (isDestroyed) return
-        val keep = pendingSelect.takeIf { it != 0L } ?: selectedItem()?.id
-        pendingSelect = 0L
+    private fun showAccessRequired() {
+        watcher.stop()
+        clearGallery(unavailable = false)
+        permissionScreen.show(galleryReadAccessCopy(Build.VERSION.SDK_INT))
+    }
+
+    private fun clearGallery(unavailable: Boolean) {
+        okHold.cancel()
+        mayBeLimited = false
+        menuSheet.hide()
+        if (renameBox.isOpen) renameBox.close()
+        writeApproval.complete(false)
+        rows = emptyList()
+        byId = emptyMap()
+        marks.clear()
+        thumbs.rowOf = emptyMap()
+        thumbs.clear()
+        loaded = unavailable
+        readUnavailable = unavailable
+        rowListView.notifyDataChanged()
+        render()
+    }
+
+    private fun onLoaded(result: GalleryRead) {
+        if (isDestroyed || isFinishing) return
+        val hasAccess = GalleryStore.hasAccess(this)
+        if (!hasAccess) {
+            showAccessRequired()
+            return
+        }
+        val items = result.itemsIfAllowed(hasAccess)
+        if (items == null) {
+            clearGallery(unavailable = true)
+            return
+        }
+        if (readUnavailable) loaded = false
+        readUnavailable = false
+        val oldSelection = selectedItem()?.id
+        mayBeLimited = galleryMayBeLimited(items.size, scope.queryLimit)
         rows = buildGalleryRows(items, LocalDate.now())
         byId = items.associateBy { it.id }
         marks.retainAll(byId.keys)
@@ -216,11 +269,13 @@ class BrowseActivity : NineActivity() {
         val firstLoad = !loaded
         loaded = true
         rowListView.notifyDataChanged()
+        val keep = viewerReturn.resolve(reloader.isStale, oldSelection, rowOf.keys)
         val keepRow = keep?.let { rowOf[it] }
         when {
             keepRow != null -> rowListView.setSelectedIndex(keepRow)
             firstLoad -> rowListView.selectFirstSelectable()
         }
+        if (oldSelection != selectedItem()?.id) okHold.cancel()
         render()
     }
 
@@ -236,18 +291,18 @@ class BrowseActivity : NineActivity() {
     private fun render() {
         thumbs.focusRow = rowListView.selectedIndex
         subtitle.text = when {
-            !loaded -> ""
+            !loaded || readUnavailable -> ""
             marks.size > 0 -> "${marks.size} marked"
-            else -> galleryCount(byId.values) + if (scope == Scope.All && GalleryStore.hasPartialAccess(this)) " you allowed G9 to see" else ""
-        }
-        subtitle.visibility = if (subtitle.text.isEmpty()) View.GONE else View.VISIBLE
-        status.visibility = if (loaded && rows.isNotEmpty()) View.GONE else View.VISIBLE
-        if (loaded && rows.isEmpty()) {
-            status.text = when (scope) {
-                Scope.Trash -> "The trash is empty"
-                else -> "No photos or videos here"
+            else -> {
+                val count = galleryCount(byId.values) +
+                    if (scope == Scope.All && GalleryStore.hasPartialAccess(this)) " you allowed G9 to see" else ""
+                galleryShownCount(count, mayBeLimited)
             }
         }
+        subtitle.visibility = if (subtitle.text.isEmpty()) View.GONE else View.VISIBLE
+        val readStatus = galleryBrowseStatus(loaded, rows.isNotEmpty(), readUnavailable, scope == Scope.Trash)
+        status.text = readStatus.orEmpty()
+        status.visibility = if (readStatus == null) View.GONE else View.VISIBLE
         hintBar.setText(
             when {
                 !loaded || rows.isEmpty() -> "menu ‹ soft key · back ›"
@@ -268,6 +323,7 @@ class BrowseActivity : NineActivity() {
     /** Only moving, opening and going back have keys; everything else is in the menu (the left
      *  soft key, which NineActivity turns into MENU). */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (!isOk(keyCode) && event.repeatCount == 0) okHold.cancel()
         // After a held OK opened the menu, its further repeats must not choose a row there.
         if (isOk(keyCode) && okHold.swallows(event)) return true
         if (permissionScreen.handleKeyDown(keyCode)) return true
@@ -282,14 +338,21 @@ class BrowseActivity : NineActivity() {
             return true
         }
         when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> rowListView.moveSelection(-1)
-            KeyEvent.KEYCODE_DPAD_DOWN -> rowListView.moveSelection(1)
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                fileMenu.cancelFolderRequest()
+                rowListView.moveSelection(if (keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1)
+            }
             KeyEvent.KEYCODE_MENU -> if (event.repeatCount == 0) openMenu()
-            KeyEvent.KEYCODE_BACK -> if (marks.size > 0) {
-                marks.clear()
-                rowListView.notifyDataChanged()
-            } else {
-                finish()
+            KeyEvent.KEYCODE_BACK -> {
+                handleBrowseBack(
+                    event.repeatCount, event.isCanceled, marks.size > 0,
+                    cancelFolder = fileMenu::cancelFolderRequest,
+                    clearMarks = {
+                        marks.clear()
+                        rowListView.notifyDataChanged()
+                    },
+                    close = ::finish,
+                )
             }
             else -> return super.onKeyDown(keyCode, event)
         }
@@ -309,6 +372,7 @@ class BrowseActivity : NineActivity() {
     // ── Actions ─────────────────────────────────────────────────────────────────────────────
 
     private fun openViewer(item: GalleryItem, slideshow: Boolean = false) {
+        fileMenu.cancelFolderRequest()
         @Suppress("DEPRECATION") // Activity's own result API: the suite uses no AndroidX.
         startActivityForResult(ViewerActivity.intentFor(this, scope, item.id, slideshow), REQUEST_VIEWER)
     }
@@ -334,6 +398,7 @@ class BrowseActivity : NineActivity() {
     }
 
     private fun openMenu() {
+        fileMenu.cancelFolderRequest()
         val items = mutableListOf<MenuItem>()
         val chosen = chosen()
         val count = if (marks.size > 0) " ${marks.size} marked" else ""
@@ -367,12 +432,14 @@ class BrowseActivity : NineActivity() {
             items += MenuItem("Slideshow") { selectedItem()?.let { openViewer(it, slideshow = true) } }
         }
         selectedItem()?.let { item ->
-            items += MenuItem(if (marks.isMarked(item.id)) "Unmark" else "Mark") {
-                marks.toggle(item.id)
-                rowListView.notifyDataChanged()
-                render()
+            val anchor = item.id
+            val shouldMark = !marks.isMarked(anchor)
+            items += MenuItem(if (shouldMark) "Mark" else "Unmark") {
+                refreshAfterMark(setGalleryMark(marks, byId, anchor, shouldMark))
             }
-            items += MenuItem("Mark this day") { markDayOf(rowListView.selectedIndex) }
+            items += MenuItem("Mark this day") {
+                refreshAfterMark(markGalleryDay(marks, rows, anchor))
+            }
         }
         if (marks.size > 0) {
             items += MenuItem("Clear marks") {
@@ -389,15 +456,10 @@ class BrowseActivity : NineActivity() {
         menuSheet.show(items)
     }
 
-    /** Marks every item under the selection's day header. */
-    private fun markDayOf(index: Int) {
-        var start = index
-        while (start > 0 && rows[start] !is GalleryRow.DayHeader) start--
-        var i = start + 1
-        while (i < rows.size && rows[i] is GalleryRow.Item) {
-            val id = (rows[i] as GalleryRow.Item).item.id
-            if (!marks.isMarked(id)) marks.toggle(id)
-            i++
+    private fun refreshAfterMark(anchorPresent: Boolean) {
+        if (!anchorPresent) {
+            hintBar.setText("that item is no longer in this list")
+            return
         }
         rowListView.notifyDataChanged()
         render()
@@ -406,7 +468,11 @@ class BrowseActivity : NineActivity() {
     private fun uris(items: List<GalleryItem>) = items.map(GalleryStore::contentUri)
 
     private fun share(items: List<GalleryItem>) {
-        if (!Actions.share(this, uris(items), items.map { it.mimeType })) hintBar.setText("no app on this phone takes these")
+        when (Actions.share(this, uris(items), items.map { it.mimeType })) {
+            ShareLaunch.OPENED -> Unit
+            ShareLaunch.NO_HANDLER -> hintBar.setText("no app on this phone takes these")
+            ShareLaunch.DENIED -> hintBar.setText("Android couldn't share these items")
+        }
     }
 
     private fun request(launch: () -> Boolean) {

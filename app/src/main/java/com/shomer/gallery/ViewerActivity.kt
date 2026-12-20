@@ -1,11 +1,14 @@
 package com.shomer.gallery
 
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
+import android.os.OperationCanceledException
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
@@ -19,6 +22,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.VideoView
 import com.shomer.gallery.dpad.OkHold
+import com.shomer.gallery.dpad.PressKey
+import com.shomer.gallery.dpad.SlideshowExitPress
 import com.shomer.gallery.dpad.isOk
 import dev.g9.kit.Format
 import dev.g9.kit.GalleryItem
@@ -41,6 +46,7 @@ import life.furrer.nine.core.ui.dp
 
 private const val SEEK_MS = 10_000
 private const val TICK_MS = 500L
+private const val EXTERNAL_OPEN_ERROR = "Can't open this file. Try opening it again from the original app."
 
 /** One photo or video full screen on black.
  *
@@ -50,6 +56,7 @@ private const val TICK_MS = 500L
  *  copy, move, slideshow, trash) is in the menu on the left soft key. A slideshow stops on any
  *  key. Opened by another app with a single photo or video, it shows just that one. */
 class ViewerActivity : NineActivity() {
+    private val writeApproval = WriteApproval()
 
     /** What's on screen: a gallery item (with its place in the list), or another app's file. */
     private sealed interface Shown {
@@ -68,13 +75,16 @@ class ViewerActivity : NineActivity() {
 
     private val main = Handler(Looper.getMainLooper())
     private val decoder = Executors.newSingleThreadExecutor()
+    private val externalMetadataCancellation = CancellationSignal()
 
     private var scope: Scope = Scope.All
     private var items: List<GalleryItem> = emptyList()
+    private var loadedListMayBeLimited = false
     private var index = -1
     private var shown: Shown? = null
     private var videoReady = false
     private var detailsShown = false
+    private val lifetime = ViewerLifetime()
 
     private lateinit var image: ZoomImageView
     private lateinit var video: VideoView
@@ -84,6 +94,7 @@ class ViewerActivity : NineActivity() {
     private lateinit var menuSheet: MenuSheet
     private lateinit var renameBox: RenameBox
     private val okHold = OkHold()
+    private val slideshowExitPress = SlideshowExitPress()
     private lateinit var fileMenu: FileMenu
 
     private var slideshowOn = false
@@ -108,12 +119,20 @@ class ViewerActivity : NineActivity() {
         video = VideoView(this).apply {
             visibility = View.GONE
             setOnPreparedListener { player ->
+                if (isDestroyed || isFinishing || shown?.isVideo != true) return@setOnPreparedListener
+                if (shown is Shown.Item && !GalleryStore.hasAccess(this@ViewerActivity)) {
+                    showLibraryUnavailable()
+                    return@setOnPreparedListener
+                }
                 videoReady = true
                 image.visibility = View.GONE
                 showStatus(null)
                 player.isLooping = false
-                if (Prefs.autoplay(this@ViewerActivity)) start() else seekTo(1)
-                startTicker()
+                if (lifetime.canStartAutomatically(isFinishing, isDestroyed)) {
+                    if (Prefs.autoplay(this@ViewerActivity)) start() else seekTo(1)
+                    startTicker()
+                }
+                updateHint()
             }
             setOnCompletionListener { updateHint() }
             setOnErrorListener { _, what, extra ->
@@ -121,7 +140,7 @@ class ViewerActivity : NineActivity() {
                 videoReady = false
                 visibility = View.GONE
                 image.visibility = View.VISIBLE
-                showStatus("Can't play this video on this phone")
+                showStatus(if (shown is Shown.External) EXTERNAL_OPEN_ERROR else "Can't play this video on this phone")
                 updateHint()
                 true
             }
@@ -143,7 +162,10 @@ class ViewerActivity : NineActivity() {
         hintBar = HintBar(this)
         menuSheet = MenuSheet(this)
         renameBox = RenameBox(this, menuSheet)
-        fileMenu = FileMenu(this, menuSheet, renameBox, say = { hintBar.setText(it) }) { reloadList() }
+        fileMenu = FileMenu(
+            this, writeApproval, menuSheet, renameBox,
+            say = { hintBar.setText(it) }, currentIds = { listOfNotNull((shown as? Shown.Item)?.item?.id) },
+        ) { reloadList() }
         val stage = FrameLayout(this).apply {
             setBackgroundColor(0xFF000000.toInt())
             val full = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -168,11 +190,34 @@ class ViewerActivity : NineActivity() {
             },
         )
 
-        val external = intent.data.takeIf { intent.action == Intent.ACTION_VIEW }
-        if (external != null) openExternal(external) else openFromList(Scope.from(intent), intent.getLongExtra(EXTRA_ITEM_ID, 0L))
+        if (intent.action == Intent.ACTION_VIEW) {
+            val uri = intent.data
+            if (uri != null && uri.scheme == ContentResolver.SCHEME_CONTENT) openExternal(uri)
+            else {
+                showStatus(EXTERNAL_OPEN_ERROR)
+                updateHint()
+            }
+        } else {
+            openFromList(Scope.from(intent), intent.getLongExtra(EXTRA_ITEM_ID, 0L))
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        lifetime.resume()
+        if (intent.action != Intent.ACTION_VIEW && !GalleryStore.hasAccess(this)) {
+            showLibraryUnavailable()
+        } else {
+            updateHint()
+        }
     }
 
     override fun onPause() {
+        fileMenu.cancelFolderRequest()
+        okHold.cancel()
+        renameBox.cancelKeyPress()
+        slideshowExitPress.cancel()
+        lifetime.pause()
         super.onPause()
         if (videoReady && video.isPlaying) video.pause()
         main.removeCallbacks(ticker)
@@ -180,9 +225,22 @@ class ViewerActivity : NineActivity() {
         updateHint()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) {
+            if (::fileMenu.isInitialized) fileMenu.cancelFolderRequest()
+            okHold.cancel()
+            if (::renameBox.isInitialized) renameBox.cancelKeyPress()
+            slideshowExitPress.cancel()
+        }
+    }
+
     override fun onDestroy() {
+        lifetime.pause()
+        writeApproval.destroy()
         super.onDestroy()
         main.removeCallbacks(ticker)
+        externalMetadataCancellation.cancel()
         decoder.shutdownNow()
         video.stopPlayback()
     }
@@ -200,36 +258,74 @@ class ViewerActivity : NineActivity() {
         showStatus("Loading…")
         val appContext = applicationContext
         decoder.execute {
-            val loaded = listScope.load(appContext)
+            val result = listScope.load(appContext)
             main.post {
-                if (isDestroyed) return@post
+                if (isDestroyed || isFinishing) return@post
+                val loaded = result.itemsIfAllowed(GalleryStore.hasAccess(this)) ?: run {
+                    showLibraryUnavailable()
+                    return@post
+                }
                 items = loaded
+                loadedListMayBeLimited = galleryMayBeLimited(loaded.size, listScope.queryLimit)
                 val at = loaded.indexOfFirst { it.id == itemId }
                 if (at < 0) {
-                    showStatus("This photo or video is gone")
+                    showStatus(missingGalleryItemStatus(loadedListMayBeLimited))
                     updateHint()
                 } else {
                     showAt(at)
-                    if (intent.getBooleanExtra(EXTRA_SLIDESHOW, false)) startSlideshow()
+                    if (intent.getBooleanExtra(EXTRA_SLIDESHOW, false) &&
+                        lifetime.canStartAutomatically(isFinishing, isDestroyed)
+                    ) startSlideshow()
                 }
             }
         }
     }
 
     private fun openExternal(uri: Uri) {
-        val type = intent.type ?: contentResolver.getType(uri).orEmpty()
-        var name = uri.lastPathSegment.orEmpty()
-        var size = 0L
-        runCatching {
-            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
-                if (c.moveToFirst()) {
-                    c.getString(0)?.let { name = it }
-                    size = c.getLong(1)
+        showStatus("Loading…")
+        updateHint()
+        val suppliedType = intent.type
+        decoder.execute {
+            val external = try {
+                val type = suppliedType ?: optionalExternalMetadata { contentResolver.getType(uri) }.orEmpty()
+                var name = uri.lastPathSegment.orEmpty()
+                var size = 0L
+                optionalExternalMetadata<Unit> {
+                    contentResolver.query(
+                        uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                        null, null, null, externalMetadataCancellation,
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                            if (nameIndex >= 0) cursor.getString(nameIndex)?.let { name = it }
+                            if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) size = cursor.getLong(sizeIndex)
+                        }
+                        Unit
+                    }
+                }
+                Shown.External(uri, type.startsWith("video/", ignoreCase = true), type, name, size)
+            } catch (_: OperationCanceledException) {
+                return@execute
+            } catch (_: SecurityException) {
+                null
+            }
+            main.post {
+                if (isDestroyed || isFinishing) return@post
+                if (external != null) show(external) else {
+                    showStatus(EXTERNAL_OPEN_ERROR)
+                    updateHint()
                 }
             }
         }
-        show(Shown.External(uri, type.startsWith("video/"), type, name, size))
     }
+
+    /** Metadata columns are optional; inability to read them need not prevent viewing the file. */
+    private inline fun <T> optionalExternalMetadata(read: () -> T?): T? =
+        readOptionalMetadata(isCancellation = { it is OperationCanceledException }) {
+            externalMetadataCancellation.throwIfCanceled()
+            read()
+        }
 
     private fun showAt(at: Int) {
         index = at
@@ -237,6 +333,7 @@ class ViewerActivity : NineActivity() {
     }
 
     private fun show(next: Shown) {
+        lifetime.showNewSelection()
         shown = next
         main.removeCallbacks(ticker)
         if (videoReady || video.visibility == View.VISIBLE) video.stopPlayback()
@@ -250,7 +347,12 @@ class ViewerActivity : NineActivity() {
             loadStill(next) { GalleryStore.thumbnail(applicationContext, next.uri, longestSide())?.let { android.graphics.drawable.BitmapDrawable(resources, it) } }
             showStatus(null)
             video.visibility = View.VISIBLE
-            video.setVideoURI(next.uri)
+            try {
+                video.setVideoURI(next.uri)
+            } catch (_: SecurityException) {
+                video.visibility = View.GONE
+                showStatus(if (next is Shown.External) EXTERNAL_OPEN_ERROR else "Can't play this video on this phone")
+            }
         } else {
             showStatus(null)
             loadStill(next) { GalleryStore.decodeForViewing(applicationContext, next.uri, longestSide() * 2) }
@@ -259,17 +361,45 @@ class ViewerActivity : NineActivity() {
     }
 
     private fun loadStill(forShown: Shown, load: () -> android.graphics.drawable.Drawable?) {
+        val selection = lifetime.selection
         decoder.execute {
             val picture = load()
             main.post {
-                if (isDestroyed || shown != forShown || videoReady) return@post
+                if (isDestroyed || isFinishing || lifetime.selection != selection || videoReady) return@post
+                if (forShown is Shown.Item && !GalleryStore.hasAccess(this)) {
+                    showLibraryUnavailable()
+                    return@post
+                }
                 if (picture == null) {
-                    if (!forShown.isVideo) showStatus("Can't open this picture")
+                    if (!forShown.isVideo) showStatus(if (forShown is Shown.External) EXTERNAL_OPEN_ERROR else "Can't open this picture")
                 } else {
                     image.show(picture)
                 }
             }
         }
+    }
+
+    private fun showLibraryUnavailable() {
+        lifetime.showNewSelection()
+        loadedListMayBeLimited = false
+        items = emptyList()
+        index = -1
+        shown = null
+        writeApproval.complete(false)
+        menuSheet.hide()
+        if (renameBox.isOpen) renameBox.close()
+        stopSlideshow()
+        main.removeCallbacks(ticker)
+        video.stopPlayback()
+        videoReady = false
+        video.visibility = View.GONE
+        image.show(null)
+        image.visibility = View.VISIBLE
+        detailsShown = false
+        details.text = ""
+        renderDetails()
+        showStatus("Couldn't load photos or videos")
+        updateHint()
     }
 
     private fun longestSide(): Int = maxOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
@@ -313,13 +443,9 @@ class ViewerActivity : NineActivity() {
 
     /** -1 newer (up the list), +1 older. */
     private fun step(direction: Int) {
+        fileMenu.cancelFolderRequest()
         if (shown !is Shown.Item || items.isEmpty()) return
-        val next = index + direction
-        if (next !in items.indices) {
-            hintBar.setText(if (direction < 0) "this is the newest" else "this is the oldest")
-            return
-        }
-        showAt(next)
+        viewerStep(index, items.size, direction, loadedListMayBeLimited, ::showAt) { hintBar.setText(it) }
     }
 
     private fun togglePlay() {
@@ -359,9 +485,15 @@ class ViewerActivity : NineActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // The name box takes OK and the menu key itself; typing and Back go on to it.
         if (!menuSheet.isShowing && renameBox.intercept(event)) return true
-        // A slideshow stops on any key, and that key does nothing else.
+        // A slideshow stops on any key; the rest of that same press must not act on the viewer.
+        val key = PressKey(event)
+        if (slideshowExitPress.consume(key, up = event.action == KeyEvent.ACTION_UP)) return true
         if (slideshowOn) {
-            if (event.action == KeyEvent.ACTION_DOWN) stopSlideshow()
+            if (event.action == KeyEvent.ACTION_DOWN && !event.isCanceled) {
+                slideshowExitPress.begin(key)
+                okHold.cancel()
+                stopSlideshow()
+            }
             return true
         }
         return super.dispatchKeyEvent(event)
@@ -370,6 +502,7 @@ class ViewerActivity : NineActivity() {
     /** Only moving, play/pause and going back have keys; the rest is in the menu (the left soft
      *  key, which NineActivity turns into MENU). */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (!isOk(keyCode) && event.repeatCount == 0) okHold.cancel()
         // After a held OK opened the menu, its further repeats must not choose a row there.
         if (isOk(keyCode) && okHold.swallows(event)) return true
         if (menuSheet.handleKeyDown(keyCode, event)) return true
@@ -382,20 +515,36 @@ class ViewerActivity : NineActivity() {
             }
             return true
         }
-        val panStep = image.panStep()
         when (keyCode) {
             KeyEvent.KEYCODE_MENU -> if (event.repeatCount == 0) openMenu()
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (image.isZoomed) image.pan(panStep, 0f) else step(-1)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (image.isZoomed) image.pan(-panStep, 0f) else step(1)
-            KeyEvent.KEYCODE_DPAD_UP -> if (image.isZoomed) image.pan(0f, panStep) else step(-1)
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (image.isZoomed) image.pan(0f, -panStep) else step(1)
-            KeyEvent.KEYCODE_BACK -> when {
-                image.isZoomed -> image.toggleZoom()
-                detailsShown -> {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                if (image.isZoomed) {
+                    val panStep = image.panStep()
+                    when (keyCode) {
+                        KeyEvent.KEYCODE_DPAD_LEFT -> image.pan(panStep, 0f)
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> image.pan(-panStep, 0f)
+                        KeyEvent.KEYCODE_DPAD_UP -> image.pan(0f, panStep)
+                        KeyEvent.KEYCODE_DPAD_DOWN -> image.pan(0f, -panStep)
+                    }
+                    updateHint()
+                } else {
+                    val towardsNewer = keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_UP
+                    // A successful step renders its own hint; at a boundary keep the specific message.
+                    step(if (towardsNewer) -1 else 1)
+                }
+                return true
+            }
+            KeyEvent.KEYCODE_BACK -> when (
+                viewerBackAction(event.repeatCount, event.isCanceled, image.isZoomed, detailsShown)
+            ) {
+                ViewerBackAction.IGNORE -> return true
+                ViewerBackAction.EXIT_ZOOM -> image.toggleZoom()
+                ViewerBackAction.HIDE_DETAILS -> {
                     detailsShown = false
                     renderDetails()
                 }
-                else -> finish()
+                ViewerBackAction.CLOSE -> finish()
             }
             else -> return super.onKeyDown(keyCode, event)
         }
@@ -452,6 +601,7 @@ class ViewerActivity : NineActivity() {
     // ── Menu and actions ────────────────────────────────────────────────────────────────────
 
     private fun openMenu() {
+        fileMenu.cancelFolderRequest()
         val current = shown ?: return
         val rows = mutableListOf<MenuItem>()
         if (current.isVideo && videoReady) {
@@ -465,7 +615,14 @@ class ViewerActivity : NineActivity() {
             renderDetails()
         }
         rows += MenuItem("Share") {
-            if (!Actions.share(this, listOf(current.uri), listOf(current.mimeType))) hintBar.setText("no app on this phone takes it")
+            when (Actions.share(this, listOf(current.uri), listOf(current.mimeType))) {
+                ShareLaunch.OPENED -> Unit
+                ShareLaunch.NO_HANDLER -> hintBar.setText("no app on this phone takes it")
+                ShareLaunch.DENIED -> hintBar.setText(
+                    if (current is Shown.External) "can't share this here; reopen it in the original app"
+                    else "Android couldn't share this item"
+                )
+            }
         }
         if (current is Shown.Item && scope != Scope.Trash) {
             val item = current.item
@@ -519,12 +676,24 @@ class ViewerActivity : NineActivity() {
      *  this list (moved out of the folder), the neighbour takes its place. */
     private fun reloadList() {
         val current = (shown as? Shown.Item)?.item ?: return
+        val request = lifetime.startRead()
         val listScope = scope
         val appContext = applicationContext
         decoder.execute {
-            val loaded = listScope.load(appContext)
+            val result = listScope.load(appContext)
             main.post {
-                if (isDestroyed) return@post
+                if (isDestroyed || isFinishing) return@post
+                val hasAccess = GalleryStore.hasAccess(this)
+                if (!hasAccess) {
+                    showLibraryUnavailable()
+                    return@post
+                }
+                if (!lifetime.owns(request)) return@post
+                val loaded = result.itemsIfAllowed(hasAccess) ?: run {
+                    showLibraryUnavailable()
+                    return@post
+                }
+                loadedListMayBeLimited = galleryMayBeLimited(loaded.size, listScope.queryLimit)
                 val at = loaded.indexOfFirst { it.id == current.id }
                 if (at >= 0) {
                     items = loaded
@@ -555,7 +724,7 @@ class ViewerActivity : NineActivity() {
     /** After a confirmed trash, restore or delete the item leaves this list. */
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (Actions.onWriteResult(requestCode, resultCode)) return
+        if (Actions.onWriteResult(this, writeApproval, requestCode, resultCode)) return
         if (requestCode == REQUEST_EDIT) {
             if (resultCode == RESULT_OK) {
                 hintBar.setText(data?.getStringExtra(EditActivity.RESULT_SAID) ?: "saved")

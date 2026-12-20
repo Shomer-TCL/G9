@@ -1,6 +1,7 @@
 package life.furrer.nine.core.prefs
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.widget.Toast
 import java.text.SimpleDateFormat
@@ -22,7 +23,7 @@ object BackupFlow {
             type = "application/json"
             putExtra(Intent.EXTRA_TITLE, "${Nine.app.id}-settings-$timestamp.json")
         }
-        activity.startActivityForResult(intent, REQUEST_EXPORT)
+        openPicker(activity, intent, REQUEST_EXPORT, "export")
     }
 
     /** Opens the file picker for an import; the caller asks first (Settings' "Import settings"
@@ -34,7 +35,15 @@ object BackupFlow {
             // different MIME type, and Backup validates the content itself once a file is picked.
             type = "*/*"
         }
-        activity.startActivityForResult(intent, REQUEST_IMPORT)
+        openPicker(activity, intent, REQUEST_IMPORT, "import")
+    }
+
+    private fun openPicker(activity: Activity, intent: Intent, request: Int, action: String) {
+        launchSettingsPicker(action, report = { message ->
+            Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
+        }) {
+            activity.startActivityForResult(intent, request)
+        }
     }
 
     /** @return true if [requestCode] was one of ours (handled either way), so the caller knows
@@ -47,26 +56,53 @@ object BackupFlow {
         data: Intent?,
         onImported: () -> Unit,
     ): Boolean {
-        when (requestCode) {
-            REQUEST_EXPORT -> {
-                val uri = data?.data
-                if (resultCode == Activity.RESULT_OK && uri != null) {
-                    val success = Backup.exportTo(activity, uri)
-                    Toast.makeText(activity, if (success) "Settings exported" else "Export failed", Toast.LENGTH_SHORT).show()
-                }
-                return true
-            }
-            REQUEST_IMPORT -> {
-                val uri = data?.data
-                if (resultCode == Activity.RESULT_OK && uri != null) {
-                    val imported = Backup.importFrom(activity, uri)
-                    if (imported) onImported()
-                    val message = if (imported) "Settings imported" else "Import failed — not a valid ${Nine.app.name} backup file"
-                    Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
-                }
-                return true
-            }
+        val importing = when (requestCode) {
+            REQUEST_IMPORT -> true
+            REQUEST_EXPORT -> false
             else -> return false
         }
+        val uri = data?.data
+        val message = settingsBackupResultMessage(importing, resultCode == Activity.RESULT_OK, uri != null) {
+            if (importing) {
+                val success = Backup.importFrom(activity, requireNotNull(uri))
+                if (success) onImported()
+                success
+            } else {
+                Backup.exportTo(activity, requireNotNull(uri))
+            }
+        }
+        if (message != null) Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
+        return true
+    }
+}
+
+/** Only anticipated picker availability/admission errors belong to this UI feedback path. */
+internal fun launchSettingsPicker(action: String, report: (String) -> Unit, launch: () -> Unit) {
+    try {
+        launch()
+    } catch (_: ActivityNotFoundException) {
+        report("No file picker is available to $action settings")
+    } catch (_: SecurityException) {
+        report("Android refused to open the file picker to $action settings")
+    }
+}
+
+
+/** A canceled picker has no outcome. A failed import does not prove the file format was invalid. */
+internal fun settingsBackupResultMessage(
+    importing: Boolean,
+    accepted: Boolean,
+    hasFile: Boolean,
+    transfer: () -> Boolean,
+): String? {
+    if (!accepted) return null
+    if (!hasFile) return if (importing) "Android returned no settings backup to import"
+    else "Android returned no file for exporting settings"
+    val success = transfer()
+    return when {
+        importing && success -> "Settings imported"
+        importing -> "Couldn’t read or import the settings backup"
+        success -> "Settings exported"
+        else -> "Export failed"
     }
 }

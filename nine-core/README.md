@@ -16,7 +16,7 @@ system apps of our LineageOS ([Setup](https://github.com/NineTailsFlip/setup9),
 
 | Module | Package | What it is | Origin |
 |---|---|---|---|
-| `core/` (`:core`) | `life.furrer.nine.core` | The Nine suite's UI: one column of plain text on black, the D-pad list, the numbered `*` menu, the hint bar, Settings, backup, the manual | [Nine suite](https://git.sr.ht/~timofurrer/nine) at `ab73f97`, **unchanged** |
+| `core/` (`:core`) | `life.furrer.nine.core` | The Nine suite's UI: one column of plain text on black, the D-pad list, an unnumbered soft-key menu, the hint bar, Settings, backup, the manual | [Nine suite](https://git.sr.ht/~timofurrer/nine) at `ab73f97`, adapted for G9’s D-pad and selection style |
 | `contacts/` (`:contacts`) | `life.furrer.nine.contacts` | Contacts screens and provider access, used by C9, P9, M9 | Nine suite at `ab73f97`, **unchanged** |
 | `kit/` (`:kit`) | `dev.g9.kit` | MediaStore photos and videos (folders, trash), day-grouped rows and day jumps, thumbnails, multi-select marks, a zoomable picture view; used by G9 and TG9 | ours |
 | `update/` (`:update`) | `io.github.ninetailsflip.update` | `NineUpdates`: the phone's Settings updates every Nine app from GitHub Releases; `SetupChoices`, the look chosen in the phone's first-time setup | ours |

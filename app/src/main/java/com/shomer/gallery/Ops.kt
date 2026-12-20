@@ -1,5 +1,7 @@
 package com.shomer.gallery
 
+import android.icu.text.BreakIterator
+
 import android.app.Activity
 import android.content.Context
 import android.text.InputType
@@ -12,6 +14,8 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
+import com.shomer.gallery.dpad.OkHold
 import com.shomer.gallery.dpad.isOk
 import dev.g9.kit.GalleryItem
 import dev.g9.kit.GalleryStore
@@ -37,21 +41,32 @@ fun Activity.inBackground(work: () -> String?, done: (String?) -> Unit) {
  *  outcome in the hint bar and [changed] runs after anything that changed the files. */
 class FileMenu(
     private val activity: Activity,
+    private val writeApproval: WriteApproval,
     private val menuSheet: MenuSheet,
     private val renameBox: RenameBox,
     private val say: (String) -> Unit,
+    private val currentIds: () -> List<Long>,
     private val changed: () -> Unit,
 ) {
 
     fun copyTo(items: List<GalleryItem>) = pickFolder(items, "Copy") { folder ->
-        run(if (items.size == 1) "copied" else "copied ${items.size}", null) {
-            items.firstNotNullOfOrNull { MediaOps.copy(activity, it, folder) }
-        }
+        transfer(items, "copied", null) { MediaOps.copy(activity, it, folder) }
     }
 
     fun moveTo(items: List<GalleryItem>) = pickFolder(items, "Move") { folder ->
-        run(if (items.size == 1) "moved" else "moved ${items.size}", items) {
-            items.firstNotNullOfOrNull { MediaOps.move(activity, it, folder) }
+        transfer(items, "moved", items) { MediaOps.move(activity, it, folder) }
+    }
+
+    private fun transfer(
+        items: List<GalleryItem>,
+        successVerb: String,
+        needsYes: List<GalleryItem>?,
+        operation: (GalleryItem) -> String?,
+    ) {
+        val many = items.size > 1
+        val okText = if (many) "$successVerb ${items.size}" else successVerb
+        run(okText, needsYes, showBatchError = many) {
+            batchTransferFailure(items, successVerb, operation)
         }
     }
 
@@ -80,38 +95,71 @@ class FileMenu(
         activity.inBackground({ MediaOps.setWallpaper(activity, item, which) }) { say(it ?: "wallpaper set") }
     }
 
+    private val folderRequests = FolderPickerRequests()
+
+    fun cancelFolderRequest() = folderRequests.cancel()
+
+    private fun canUseFolderPicker(): Boolean =
+        !activity.isFinishing && !activity.isDestroyed && activity.hasWindowFocus() &&
+            !menuSheet.isShowing && !renameBox.isOpen
+
     private fun pickFolder(items: List<GalleryItem>, verb: String, onPick: (String) -> Unit) {
-        if (items.isEmpty()) return
+        if (items.isEmpty() || !canUseFolderPicker()) return
+        val ids = items.map { it.id }
+        if (ids != currentIds()) return
+        val request = folderRequests.begin(ids)
         val anyVideo = items.any { it.isVideo }
-        activity.inBackground({
-            folders = MediaOps.folderChoices(activity, anyVideo)
-            null
-        }) {
-            val list = folders
-            if (list.isEmpty()) {
-                say("no folders found")
-                return@inBackground
+        Thread {
+            val result = try {
+                Result.success(MediaOps.folderChoices(activity, anyVideo).toList())
+            } catch (e: Exception) {
+                Result.failure(e)
             }
-            val count = if (items.size == 1) "" else " ${items.size}"
-            menuSheet.show(list.map { path -> MenuItem(path.trimEnd('/')) { onPick(path) } }, "$verb$count to which folder?")
-        }
+            activity.runOnUiThread {
+                if (!folderRequests.accepts(request, currentIds(), canUseFolderPicker())) return@runOnUiThread
+                val paths = result.getOrNull()
+                if (paths.isNullOrEmpty()) {
+                    folderRequests.cancel()
+                    say(if (paths == null) "couldn't load folders" else "no folders found")
+                    return@runOnUiThread
+                }
+                val count = if (items.size == 1) "" else " ${items.size}"
+                menuSheet.show(
+                    paths.map { path ->
+                        MenuItem(path.trimEnd('/')) {
+                            if (folderRequests.consume(request, currentIds(), canUseFolderPicker())) onPick(path)
+                        }
+                    },
+                    "$verb$count to which folder?",
+                )
+            }
+        }.start()
     }
 
-    @Volatile private var folders: List<String> = emptyList()
-
     /** Gets the yes for [needsYes] (when not null), then does [work] in the background. */
-    private fun run(okText: String, needsYes: List<GalleryItem>?, after: () -> Unit = {}, work: () -> String?) {
+    private fun run(
+        okText: String,
+        needsYes: List<GalleryItem>?,
+        after: () -> Unit = {},
+        showBatchError: Boolean = false,
+        work: () -> String?,
+    ) {
         val go = {
             say("working…")
             activity.inBackground(work) { answer ->
                 say(answer ?: okText)
                 changed()
-                if (answer == null) after()
+                if (answer == null) {
+                    after()
+                } else if (showBatchError && !activity.isFinishing && activity.hasWindowFocus()) {
+                    // A refreshed list can replace the hint, and the user can turn this hint bar off.
+                    Toast.makeText(activity, answer, Toast.LENGTH_LONG).show()
+                }
             }
         }
         if (needsYes == null) {
             go()
-        } else if (!Actions.requestWrite(activity, needsYes.map(GalleryStore::contentUri), go)) {
+        } else if (!Actions.requestWrite(activity, writeApproval, needsYes.map(GalleryStore::contentUri), go)) {
             say("Android refused the request")
         }
     }
@@ -122,13 +170,19 @@ class FileMenu(
 class RenameBox(context: Context, private val menuSheet: MenuSheet) : FrameLayout(context) {
 
     private var onSave: ((String) -> Unit)? = null
-    private var okPressed = false
+    private val savePress = OkHold()
 
     private val field = object : EditText(context) {
         override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean {
             // Before the keyboard can take Back to hide itself.
             if (keyCode == KeyEvent.KEYCODE_BACK) {
-                if (event.action == KeyEvent.ACTION_DOWN) backspace()
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    cancelKeyPress()
+                    renameBackDown(
+                        text.isNullOrEmpty(), event.repeatCount, event.isCanceled,
+                        deletePrevious = { backspace() }, close = { close() },
+                    )
+                }
                 return true
             }
             return super.onKeyPreIme(keyCode, event)
@@ -174,7 +228,7 @@ class RenameBox(context: Context, private val menuSheet: MenuSheet) : FrameLayou
 
     fun open(start: String, onSave: (String) -> Unit) {
         this.onSave = onSave
-        okPressed = false
+        cancelKeyPress()
         field.setText(start)
         field.setSelection(start.length)
         visibility = View.VISIBLE
@@ -184,7 +238,10 @@ class RenameBox(context: Context, private val menuSheet: MenuSheet) : FrameLayou
         }
     }
 
+    fun cancelKeyPress() = savePress.cancel()
+
     fun close() {
+        cancelKeyPress()
         (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(field.windowToken, 0)
         field.clearFocus()
         visibility = View.GONE
@@ -200,17 +257,12 @@ class RenameBox(context: Context, private val menuSheet: MenuSheet) : FrameLayou
 
     private fun backspace() {
         val text = field.text
-        if (text.isEmpty()) {
-            close()
-            return
-        }
-        val end = field.selectionEnd.coerceIn(0, text.length)
-        val start = field.selectionStart.coerceIn(0, text.length)
-        when {
-            start != end -> text.delete(minOf(start, end), maxOf(start, end))
-            end > 0 -> text.delete(end - 1, end)
-            else -> text.delete(0, 1)
-        }
+        if (text.isEmpty()) return
+        val range = renameBackspaceRange(text.length, field.selectionStart, field.selectionEnd) { caret ->
+            val characters = BreakIterator.getCharacterInstance().apply { setText(text.toString()) }
+            if (characters.isBoundary(caret)) characters.preceding(caret) else BreakIterator.DONE
+        } ?: return
+        text.delete(range.start, range.end)
     }
 
     /** For the activity's dispatchKeyEvent, before super: OK and the menu key. Typing and Back
@@ -220,10 +272,11 @@ class RenameBox(context: Context, private val menuSheet: MenuSheet) : FrameLayou
         if (isOk(event.keyCode)) {
             // Saves on release, but only for a press made in the box: the UP left over from
             // choosing "Rename" on the menu (which acts on DOWN) must not save at once.
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) okPressed = true
-            if (event.action == KeyEvent.ACTION_UP && okPressed && !event.isCanceled) save()
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) savePress.down(event)
+            if (event.action == KeyEvent.ACTION_UP && savePress.up(event)) save()
             return true
         }
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) cancelKeyPress()
         when (event.keyCode) {
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SOFT_LEFT -> {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {

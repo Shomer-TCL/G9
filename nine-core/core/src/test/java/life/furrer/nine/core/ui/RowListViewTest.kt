@@ -200,17 +200,27 @@ class RowListViewTest {
     }
 
     @Test
-    fun `the selected row is styled white and underlined, idle rows are dim`() {
+    fun `the focus background and text color follow the selected row`() {
         val view = RowListView(context)
         view.setBinder(FakeBinder(count = 5))
         layoutShowing(view, visibleRows = 5)
 
         val selectedRow = view.getChildAt(0) as TextView
-        assertEquals(android.graphics.Color.WHITE, selectedRow.currentTextColor)
-        assertTrue(selectedRow.paintFlags and android.graphics.Paint.UNDERLINE_TEXT_FLAG != 0)
+        assertEquals(Palette.FOCUS_TEXT, selectedRow.currentTextColor)
+        assertTrue(selectedRow.background is android.graphics.drawable.GradientDrawable)
+        assertEquals(0, selectedRow.paintFlags and android.graphics.Paint.UNDERLINE_TEXT_FLAG)
 
         val idleRow = view.getChildAt(1) as TextView
-        assertEquals(0xFF8A8A8A.toInt(), idleRow.currentTextColor)
-        assertTrue(idleRow.paintFlags and android.graphics.Paint.UNDERLINE_TEXT_FLAG == 0)
+        assertEquals(Palette.GRAY_DIM, idleRow.currentTextColor)
+        assertEquals(null, idleRow.background)
+        assertEquals(0, idleRow.paintFlags and android.graphics.Paint.UNDERLINE_TEXT_FLAG)
+
+        view.moveSelection(1)
+        val first = view.getChildAt(0) as TextView
+        val second = view.getChildAt(1) as TextView
+        assertEquals(Palette.GRAY_DIM, first.currentTextColor)
+        assertEquals(null, first.background)
+        assertEquals(Palette.FOCUS_TEXT, second.currentTextColor)
+        assertTrue(second.background is android.graphics.drawable.GradientDrawable)
     }
 }

@@ -33,6 +33,7 @@ import life.furrer.nine.core.ui.dp
  *  first when something changed. The screen shows a smaller copy; saving does the same steps
  *  again on the photo at up to [SAVE_SIDE] pixels a side. */
 class EditActivity : NineActivity() {
+    private val writeApproval = WriteApproval()
 
     private enum class Step { RIGHT, LEFT, FLIP_H, FLIP_V }
 
@@ -110,9 +111,12 @@ class EditActivity : NineActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (!isOk(keyCode) && event.repeatCount == 0) okHold.cancel()
         // After a held OK opened the menu, its further repeats must not choose a row there.
         if (isOk(keyCode) && okHold.swallows(event)) return true
-        if (menuSheet.handleKeyDown(keyCode, event)) return true
+        if (editorMenuKeyDown(keyCode == KeyEvent.KEYCODE_BACK, event.repeatCount, event.isCanceled) {
+                menuSheet.handleKeyDown(keyCode, event)
+            }) return true
         if (busy) return true
         if (isOk(keyCode)) {
             // OK opens the menu on release (onKeyUp), or as soon as it is held.
@@ -141,8 +145,8 @@ class EditActivity : NineActivity() {
     private fun nudge(dx: Int, dy: Int) {
         val box = crop ?: return
         if (sizing) {
-            box.right = (box.right + dx * NUDGE).coerceIn(box.left + MIN_CROP, 1f)
-            box.bottom = (box.bottom + dy * NUDGE).coerceIn(box.top + MIN_CROP, 1f)
+            box.right = resizeCropEdge(box.left, box.right, dx * NUDGE, MIN_CROP)
+            box.bottom = resizeCropEdge(box.top, box.bottom, dy * NUDGE, MIN_CROP)
         } else {
             val mx = (dx * NUDGE).coerceIn(-box.left, 1f - box.right)
             val my = (dy * NUDGE).coerceIn(-box.top, 1f - box.bottom)
@@ -259,10 +263,14 @@ class EditActivity : NineActivity() {
             busy = true
             updateHint()
             inBackground({
-                val full = MediaOps.decodeFull(applicationContext, GalleryStore.contentUri(item), SAVE_SIDE)
-                val done = (full?.let { render(it, stepsNow, box) }) ?: preview?.let { cropOf(it, box) }
+                val full = MediaOps.decodeFull(
+                    applicationContext, GalleryStore.contentUri(item), SAVE_SIDE, requireUnsampled = over,
+                )
+                val done = editorSaveSource(overwrite = over, rendered = full?.let { render(it, stepsNow, box) }) {
+                    preview?.let { cropOf(it, box) }
+                }
                 if (done == null) {
-                    "not enough memory to save"
+                    if (over) "couldn't prepare the original at full size; save as a copy" else "not enough memory to save"
                 } else if (over) {
                     MediaOps.saveOver(applicationContext, item, done)
                 } else {
@@ -280,16 +288,33 @@ class EditActivity : NineActivity() {
         }
         if (!over) {
             go()
-        } else if (!Actions.requestWrite(this, listOf(GalleryStore.contentUri(item)), go)) {
+        } else if (!Actions.requestWrite(this, writeApproval, listOf(GalleryStore.contentUri(item)), go)) {
             hintBar.setText("Android refused the request")
         }
     }
 
     @Deprecated("Deprecated in Java")
+    override fun onPause() {
+        okHold.cancel()
+        super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) {
+            okHold.cancel()
+        }
+    }
+
+    override fun onDestroy() {
+        writeApproval.destroy()
+        super.onDestroy()
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
-        Actions.onWriteResult(requestCode, resultCode)
+        Actions.onWriteResult(this, writeApproval, requestCode, resultCode)
     }
 
     /** The same steps on the bigger picture; null when memory runs out. */

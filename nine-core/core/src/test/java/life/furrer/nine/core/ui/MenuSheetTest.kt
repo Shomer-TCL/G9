@@ -20,20 +20,22 @@ class MenuSheetTest {
     private fun key(code: Int) = sheet.handleKeyDown(code, KeyEvent(KeyEvent.ACTION_DOWN, code))
 
     @Test
-    fun `an enabled item behaves as before`() {
+    fun `an enabled item can be chosen with direction and OK`() {
         sheet.show(listOf(item("a"), item("b")))
-        key(KeyEvent.KEYCODE_2)
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("b"), chosen)
         assertFalse(sheet.isShowing)
     }
 
     @Test
-    fun `a disabled item keeps its number but its key does nothing`() {
+    fun `digits do not select a disabled or enabled row`() {
         sheet.show(listOf(item("a", enabled = false), item("b")))
         key(KeyEvent.KEYCODE_1)
+        key(KeyEvent.KEYCODE_2)
         assertTrue(chosen.isEmpty())
         assertTrue(sheet.isShowing)
-        key(KeyEvent.KEYCODE_2)
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("b"), chosen)
     }
 
@@ -88,10 +90,10 @@ class MenuSheetTest {
     @Test
     fun `auto-repeats of the key that chose an item are swallowed, a fresh press is not`() {
         sheet.show(listOf(item("a")))
-        assertTrue(down(KeyEvent.KEYCODE_1))
-        assertTrue(sheet.interceptKeyEvent(repeat(KeyEvent.KEYCODE_1)))
-        assertTrue(up(KeyEvent.KEYCODE_1))
-        assertFalse(down(KeyEvent.KEYCODE_1))
+        assertTrue(down(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertTrue(sheet.interceptKeyEvent(repeat(KeyEvent.KEYCODE_DPAD_CENTER)))
+        assertTrue(up(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertFalse(down(KeyEvent.KEYCODE_DPAD_CENTER))
         assertEquals(listOf("a"), chosen)
     }
 
@@ -104,6 +106,46 @@ class MenuSheetTest {
         assertFalse(sheet.handleKeyDown(KeyEvent.KEYCODE_2, repeat(KeyEvent.KEYCODE_2)))
     }
 
+    @Test
+    fun `held OK cannot choose the newly opened sheet across supported aliases`() {
+        for (code in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+            chosen.clear()
+            sheet.show(listOf(MenuItem("parent") {
+                chosen += "parent"
+                sheet.show(listOf(item("child")))
+            }))
+            assertTrue(down(code))
+            assertTrue(sheet.isShowing)
+            assertTrue(sheet.interceptKeyEvent(repeat(code)))
+            assertEquals(listOf("parent"), chosen)
+            assertTrue(up(code))
+            assertTrue(down(code))
+            assertEquals(listOf("parent", "child"), chosen)
+        }
+    }
+
+    @Test
+    fun `canceled OK is consumed without choosing anything`() {
+        val code = KeyEvent.KEYCODE_ENTER
+        sheet.show(listOf(item("a")))
+        val canceled = KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, code, 0, 0, 0, 0, KeyEvent.FLAG_CANCELED)
+        assertTrue(sheet.handleKeyDown(code, canceled))
+        assertTrue(sheet.isShowing)
+        assertTrue(chosen.isEmpty())
+        assertTrue(key(code))
+        assertEquals(listOf("a"), chosen)
+    }
+
+    @Test
+    fun `direction repeats still move within the shown sheet`() {
+        sheet.show(listOf(item("a"), item("b"), item("c")))
+        val direction = KeyEvent.KEYCODE_DPAD_DOWN
+        key(direction)
+        assertTrue(sheet.handleKeyDown(direction, repeat(direction)))
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("c"), chosen)
+    }
+
     private fun rowTexts(view: android.view.View = sheet): List<String> = when (view) {
         is android.widget.TextView -> listOf(view.text.toString())
         is android.view.ViewGroup -> (0 until view.childCount).flatMap { rowTexts(view.getChildAt(it)) }
@@ -111,20 +153,24 @@ class MenuSheetTest {
     }
 
     @Test
-    fun `0 picks the 10th row, numbered 0, and rows past it have no number`() {
+    fun `long unnumbered menus let the D-pad reach the tenth row`() {
         sheet.show((1..11).map { item("r$it") })
-        val rows = rowTexts().filter { it.endsWith(" r9") || it.endsWith(" r10") || it.endsWith(" r11") }
-        assertEquals(listOf("9 r9", "0 r10", "  r11"), rows)
+        assertEquals((1..11).map { "r$it" }, rowTexts().dropLast(1))
         key(KeyEvent.KEYCODE_0)
+        assertTrue(chosen.isEmpty())
+        assertTrue(sheet.isShowing)
+        repeat(9) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("r10"), chosen)
+        assertFalse(sheet.isShowing)
     }
 
     @Test
-    fun `0 in a menu of fewer than 10 rows chooses nothing, like any unnumbered key`() {
+    fun `0 in a short menu chooses nothing and keeps it open`() {
         sheet.show(listOf(item("a")))
         key(KeyEvent.KEYCODE_0)
         assertTrue(chosen.isEmpty())
-        assertFalse(sheet.isShowing)
+        assertTrue(sheet.isShowing)
     }
 
     private fun texts(): List<String> {
@@ -140,8 +186,8 @@ class MenuSheetTest {
     @Test
     fun `a confirmation shows its question above the yes and no rows`() {
         sheet.confirm("Log out?", "Log out") { chosen += "yes" }
-        assertEquals(listOf("Log out?", "1 Log out", "2 Cancel"), texts().take(3))
-        key(KeyEvent.KEYCODE_1)
+        assertEquals(listOf("Log out?", "Log out", "Cancel"), texts().take(3))
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("yes"), chosen)
         assertFalse(sheet.isShowing)
     }
@@ -149,7 +195,10 @@ class MenuSheetTest {
     @Test
     fun `no or Back does nothing`() {
         sheet.confirm("Clear?", "Clear", "Keep") { chosen += "yes" }
-        key(KeyEvent.KEYCODE_2)
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue(chosen.isEmpty())
+        assertFalse(sheet.isShowing)
         sheet.confirm("Clear?", "Clear", "Keep") { chosen += "yes" }
         key(KeyEvent.KEYCODE_BACK)
         assertTrue(chosen.isEmpty())
@@ -161,6 +210,6 @@ class MenuSheetTest {
         sheet.confirm("Clear?", "Clear") {}
         sheet.hide()
         sheet.show(listOf(item("a")))
-        assertEquals("1 a", texts().first())
+        assertEquals("a", texts().first())
     }
 }

@@ -259,22 +259,28 @@ class EditActivity : NineActivity() {
     private fun save(over: Boolean) {
         val box = crop?.let { RectF(it) }
         val stepsNow = steps.toList()
+        val shownPreview = preview
         val go = {
             busy = true
             updateHint()
             inBackground({
                 val full = MediaOps.decodeFull(
-                    applicationContext, GalleryStore.contentUri(item), SAVE_SIDE, requireUnsampled = over,
+                    applicationContext, GalleryStore.contentUri(item), SAVE_SIDE,
+                    requireUnsampled = over, maxPixels = MediaOps.EDIT_PIXELS,
                 )
                 val done = editorSaveSource(overwrite = over, rendered = full?.let { render(it, stepsNow, box) }) {
-                    preview?.let { cropOf(it, box) }
+                    shownPreview?.let { cropOf(it, box) }
                 }
-                if (done == null) {
-                    if (over) "couldn't prepare the original at full size; save as a copy" else "not enough memory to save"
-                } else if (over) {
-                    MediaOps.saveOver(applicationContext, item, done)
-                } else {
-                    MediaOps.saveCopy(applicationContext, item, done)
+                try {
+                    if (done == null) {
+                        if (over) "couldn't prepare the original at full size; save as a copy" else "not enough memory to save"
+                    } else if (over) {
+                        MediaOps.saveOver(applicationContext, item, done)
+                    } else {
+                        MediaOps.saveCopy(applicationContext, item, done)
+                    }
+                } finally {
+                    if (done !== shownPreview) done?.recycle()
                 }
             }) { answer ->
                 busy = false
@@ -318,16 +324,22 @@ class EditActivity : NineActivity() {
     }
 
     /** The same steps on the bigger picture; null when memory runs out. */
-    private fun render(start: Bitmap, steps: List<Step>, box: RectF?): Bitmap? = try {
-        var b = start
-        for (s in steps) {
-            val next = apply(b, s) ?: return null
-            if (next !== b) b.recycle()
-            b = next
+    private fun render(start: Bitmap, steps: List<Step>, box: RectF?): Bitmap? {
+        var current = start
+        var result: Bitmap? = null
+        try {
+            for (step in steps) {
+                val next = apply(current, step) ?: return null
+                if (next !== current) current.recycle()
+                current = next
+            }
+            result = cropOf(current, box)
+            return result
+        } catch (_: OutOfMemoryError) {
+            return null
+        } finally {
+            if (current !== result) current.recycle()
         }
-        cropOf(b, box)
-    } catch (e: OutOfMemoryError) {
-        null
     }
 
     private fun cropOf(b: Bitmap, box: RectF?): Bitmap? {

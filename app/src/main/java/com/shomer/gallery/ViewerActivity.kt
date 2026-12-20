@@ -35,6 +35,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import life.furrer.nine.core.settings.openNineSettings
 import life.furrer.nine.core.ui.Dimens
 import life.furrer.nine.core.ui.HintBar
@@ -75,6 +78,16 @@ class ViewerActivity : NineActivity() {
 
     private val main = Handler(Looper.getMainLooper())
     private val decoder = Executors.newSingleThreadExecutor()
+    // Still images can be replaced while metadata and file actions must keep their own FIFO.
+    private val stillDecoder = ThreadPoolExecutor(
+        1, 1, 0L, TimeUnit.MILLISECONDS, LinkedBlockingQueue<Runnable>(1),
+    )
+    @Volatile private var stillEpoch = 0L
+
+    private fun invalidateStillDecode() {
+        stillEpoch++
+        stillDecoder.queue.clear()
+    }
     private val externalMetadataCancellation = CancellationSignal()
 
     private var scope: Scope = Scope.All
@@ -241,6 +254,8 @@ class ViewerActivity : NineActivity() {
         super.onDestroy()
         main.removeCallbacks(ticker)
         externalMetadataCancellation.cancel()
+        invalidateStillDecode()
+        stillDecoder.shutdownNow()
         decoder.shutdownNow()
         video.stopPlayback()
     }
@@ -333,6 +348,7 @@ class ViewerActivity : NineActivity() {
     }
 
     private fun show(next: Shown) {
+        invalidateStillDecode()
         lifetime.showNewSelection()
         shown = next
         main.removeCallbacks(ticker)
@@ -362,7 +378,10 @@ class ViewerActivity : NineActivity() {
 
     private fun loadStill(forShown: Shown, load: () -> android.graphics.drawable.Drawable?) {
         val selection = lifetime.selection
-        decoder.execute {
+        invalidateStillDecode()
+        val epoch = stillEpoch
+        stillDecoder.execute {
+            if (epoch != stillEpoch) return@execute
             val picture = load()
             main.post {
                 if (isDestroyed || isFinishing || lifetime.selection != selection || videoReady) return@post
@@ -380,6 +399,7 @@ class ViewerActivity : NineActivity() {
     }
 
     private fun showLibraryUnavailable() {
+        invalidateStillDecode()
         lifetime.showNewSelection()
         loadedListMayBeLimited = false
         items = emptyList()

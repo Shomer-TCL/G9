@@ -48,10 +48,21 @@ object MediaOps {
                 null
             } else {
                 val format = formatFor(item.mimeType) ?: return "can only turn JPEG, PNG and WebP"
-                val bitmap = decodeFull(context, uri) ?: return "couldn't read the photo"
-                val matrix = Matrix().apply { postRotate(if (clockwise) 90f else -90f) }
-                val turnedBitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-                writeOver(context, item, turnedBitmap, format)
+                val bitmap = decodeFull(context, uri, requireUnsampled = true, maxPixels = EDIT_PIXELS)
+                    ?: return "couldn't turn this photo at full size; the original is unchanged"
+                try {
+                    val matrix = Matrix().apply { postRotate(if (clockwise) 90f else -90f) }
+                    val turned = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                    try {
+                        writeOver(context, item, turned, format)
+                    } finally {
+                        if (turned !== bitmap) turned.recycle()
+                    }
+                } catch (_: OutOfMemoryError) {
+                    "not enough memory to turn the photo"
+                } finally {
+                    bitmap.recycle()
+                }
             }
         } catch (e: Exception) {
             Log.w("G9", "rotate", e)
@@ -331,14 +342,22 @@ object MediaOps {
     private fun quality(format: Bitmap.CompressFormat) = if (format == Bitmap.CompressFormat.PNG) 100 else 92
 
     /** The photo upright (EXIF applied), whole or sampled down to about [maxSide]. */
-    fun decodeFull(context: Context, uri: Uri, maxSide: Int = 0, requireUnsampled: Boolean = false): Bitmap? = try {
+    internal const val EDIT_PIXELS = 8_000_000L
+
+    fun decodeFull(
+        context: Context, uri: Uri, maxSide: Int = 0,
+        requireUnsampled: Boolean = false, maxPixels: Long = Long.MAX_VALUE,
+    ): Bitmap? = try {
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            if (maxSide > 0) {
-                val sample = GalleryStore.sampleSize(info.size, maxSide)
-                if (requireUnsampled && sample != 1) throw WouldDownsample()
-                decoder.setTargetSampleSize(sample)
+            var sample = if (maxSide > 0) GalleryStore.sampleSize(info.size, maxSide) else 1
+            fun sampledSize(dimension: Int) = (dimension.toLong() + sample - 1) / sample
+            while (sampledSize(info.size.width) * sampledSize(info.size.height) > maxPixels) {
+                if (requireUnsampled) throw WouldDownsample()
+                sample *= 2
             }
+            if (requireUnsampled && sample != 1) throw WouldDownsample()
+            if (sample > 1) decoder.setTargetSampleSize(sample)
         }
     } catch (_: WouldDownsample) {
         null

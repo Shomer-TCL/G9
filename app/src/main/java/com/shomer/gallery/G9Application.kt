@@ -20,9 +20,9 @@ private val g9App = NineApp(
     name = "G9",
     tagline = "Gallery on 9 keys",
     settingsActivity = SettingsActivity::class.java,
-    websiteUrl = "https://github.com/NineTailsFlip/g9",
-    sourceUrl = "https://github.com/NineTailsFlip/g9",
-    trackerUrl = "https://github.com/NineTailsFlip/g9/issues",
+    websiteUrl = "https://github.com/Shomer-TCL/G9",
+    sourceUrl = "https://github.com/Shomer-TCL/G9",
+    trackerUrl = "https://github.com/Shomer-TCL/G9/issues",
     surfaces = listOf(
         NineSurface(
             id = "",

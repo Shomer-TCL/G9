@@ -20,9 +20,9 @@ private val g9App = NineApp(
     name = "G9",
     tagline = "Gallery on 9 keys",
     settingsActivity = SettingsActivity::class.java,
-    websiteUrl = "https://github.com/NineTailsFlip/g9",
-    sourceUrl = "https://github.com/NineTailsFlip/g9",
-    trackerUrl = "https://github.com/NineTailsFlip/g9/issues",
+    websiteUrl = "https://github.com/Shomer-TCL/G9",
+    sourceUrl = "https://github.com/Shomer-TCL/G9",
+    trackerUrl = "https://github.com/Shomer-TCL/G9/issues",
     surfaces = listOf(
         NineSurface(
             id = "",
@@ -33,8 +33,8 @@ private val g9App = NineApp(
                 Settings), one menu, and a hint bar at the bottom. This
                 build (Shomer build) runs on Android 10 and up and has no number-key shortcuts.
 
-                Only three things need keys: the D-pad moves, OK opens, and the right soft key
-                (or Back) goes back. Everything else is in the menu under the left soft key:
+                Only three things need keys: the D-pad moves (Left and Right jump a whole
+                day in a list), OK opens, and the right soft key (or Back) goes back. Everything else is in the menu under the left soft key:
                 marking, share, trash or delete, folders, rotate, edit (crop and flip), set as
                 wallpaper, rename, copy, move, slideshow, zoom and settings.
 

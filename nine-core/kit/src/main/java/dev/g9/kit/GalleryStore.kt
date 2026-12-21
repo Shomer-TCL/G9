@@ -150,6 +150,66 @@ object GalleryStore {
         return GalleryRead.Available(items)
     }
 
+    /** How many photos and videos one folder (or the trash) holds. */
+    class FolderTally(val bucketId: Long) {
+        var photos = 0
+        var videos = 0
+        val count: Int get() = photos + videos
+    }
+
+    /** The folders' counts, and [rows]: how many photos and videos were read in all. */
+    class FolderTallies(val folders: List<FolderTally>, val rows: Int)
+
+    /** Every folder's photo and video count, the most recently added-to folder first, read from two small
+     *  columns only (a list of folders needs no more), at most [limit] rows. [trashed] counts the trash
+     *  instead. Null when MediaStore can't be read. */
+    fun tallyFolders(context: Context, trashed: Boolean = false, limit: Int = ALL_LIMIT): FolderTallies? {
+        if (trashed && !HAS_TRASH) return FolderTallies(emptyList(), 0)
+        val projection = arrayOf(MediaStore.Files.FileColumns.MEDIA_TYPE, MediaStore.MediaColumns.BUCKET_ID)
+        val image = MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE
+        val video = MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+        val selection = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?)"
+        val selectionArgs = arrayOf(image.toString(), video.toString())
+        val args = Bundle().apply {
+            putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
+            putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, selectionArgs)
+            putStringArray(ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(MediaStore.MediaColumns.DATE_ADDED))
+            putInt(ContentResolver.QUERY_ARG_SORT_DIRECTION, ContentResolver.QUERY_SORT_DIRECTION_DESCENDING)
+            putInt(ContentResolver.QUERY_ARG_LIMIT, limit)
+            if (trashed) putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY)
+        }
+        val tallies = LinkedHashMap<Long, FolderTally>()
+        var rows = 0
+        try {
+            val cursor = if (Build.VERSION.SDK_INT >= 30) {
+                context.contentResolver.query(CHANGES, projection, args, null)
+            } else {
+                context.contentResolver.query(
+                    CHANGES.buildUpon().appendQueryParameter("limit", limit.toString()).build(),
+                    projection,
+                    selection,
+                    selectionArgs,
+                    "${MediaStore.MediaColumns.DATE_ADDED} DESC",
+                )
+            }
+            val readable = cursor ?: return null
+            readable.use { c ->
+                val typeIndex = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MEDIA_TYPE)
+                val bucketIndex = c.getColumnIndexOrThrow(MediaStore.MediaColumns.BUCKET_ID)
+                while (rows < limit && c.moveToNext()) {
+                    rows++
+                    val bucketId = c.getLong(bucketIndex)
+                    val tally = tallies.getOrPut(bucketId) { FolderTally(bucketId) }
+                    if (c.getInt(typeIndex) == video) tally.videos++ else tally.photos++
+                }
+            }
+        } catch (e: Exception) {
+            Log.w("G9", "gallery tally", e)
+            return null
+        }
+        return FolderTallies(tallies.values.toList(), rows)
+    }
+
     /** MediaStore's own cached thumbnail, the fast path for list rows. */
     fun thumbnail(context: Context, uri: Uri, sidePx: Int): Bitmap? = try {
         context.contentResolver.loadThumbnail(uri, Size(sidePx, sidePx), null)

@@ -31,7 +31,7 @@ import life.furrer.nine.core.ui.dp
  *  Every step is in the menu (left soft key, or OK). While a crop box is on, the D-pad moves the
  *  box, or changes its size in size mode (Right/Down bigger, Left/Up smaller). Back leaves, asking
  *  first when something changed. The screen shows a smaller copy; saving does the same steps
- *  again on the photo at up to [SAVE_SIDE] pixels a side. */
+ *  again on the photo at up to [SAVE_SIDE] pixels a side (over it) or about [COPY_SIDE] (a copy). */
 class EditActivity : NineActivity() {
     private val writeApproval = WriteApproval()
 
@@ -82,7 +82,7 @@ class EditActivity : NineActivity() {
         updateHint()
         val uri = GalleryStore.contentUri(item)
         Thread {
-            val bitmap = MediaOps.decodeFull(applicationContext, uri, PREVIEW_SIDE)
+            val bitmap = MediaOps.decodeFull(applicationContext, uri, PREVIEW_SIDE, maxPixels = PREVIEW_PIXELS)
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 if (bitmap == null) {
@@ -201,7 +201,7 @@ class EditActivity : NineActivity() {
         status.text = "Loading…"
         val uri = GalleryStore.contentUri(item)
         Thread {
-            val bitmap = MediaOps.decodeFull(applicationContext, uri, PREVIEW_SIDE)
+            val bitmap = MediaOps.decodeFull(applicationContext, uri, PREVIEW_SIDE, maxPixels = PREVIEW_PIXELS)
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 preview = bitmap
@@ -264,9 +264,10 @@ class EditActivity : NineActivity() {
             busy = true
             updateHint()
             inBackground({
+                // Save over keeps the photo's full size; a copy is made at about COPY_SIDE, which a 1 GB phone affords
                 val full = MediaOps.decodeFull(
-                    applicationContext, GalleryStore.contentUri(item), SAVE_SIDE,
-                    requireUnsampled = over, maxPixels = MediaOps.EDIT_PIXELS,
+                    applicationContext, GalleryStore.contentUri(item), if (over) SAVE_SIDE else COPY_SIDE,
+                    requireUnsampled = over, maxPixels = if (over) MediaOps.EDIT_PIXELS else COPY_PIXELS,
                 )
                 val done = editorSaveSource(overwrite = over, rendered = full?.let { render(it, stepsNow, box) }) {
                     shownPreview?.let { cropOf(it, box) }
@@ -409,8 +410,12 @@ class EditActivity : NineActivity() {
 
     companion object {
         const val RESULT_SAID = "said"
-        private const val PREVIEW_SIDE = 1600
+        // the screen is 240x320: a preview of about 800 px is plenty, and light on a 1 GB phone
+        private const val PREVIEW_SIDE = 800
+        private const val PREVIEW_PIXELS = 1_000_000L
         private const val SAVE_SIDE = 4096
+        private const val COPY_SIDE = 2048
+        private const val COPY_PIXELS = 2048L * 2048L
         private const val NUDGE = 0.04f
         private const val MIN_CROP = 0.08f
 

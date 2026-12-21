@@ -106,7 +106,11 @@ fun galleryMeta(item: GalleryItem): String = listOfNotNull(
 /** "photos 12 · videos 3" style count for a header line. */
 fun galleryCount(items: Collection<GalleryItem>): String {
     val videos = items.count { it.isVideo }
-    val photos = items.size - videos
+    return galleryCount(items.size - videos, videos)
+}
+
+/** The same, from counts alone. */
+fun galleryCount(photos: Int, videos: Int): String {
     return listOfNotNull(
         when (photos) { 0 -> null; 1 -> "1 photo"; else -> "$photos photos" },
         when (videos) { 0 -> null; 1 -> "1 video"; else -> "$videos videos" },

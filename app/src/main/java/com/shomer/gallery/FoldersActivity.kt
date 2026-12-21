@@ -19,7 +19,6 @@ import dev.g9.kit.THUMB_DP
 import dev.g9.kit.THUMB_ROW_HEIGHT_DP
 import dev.g9.kit.ThumbRowView
 import dev.g9.kit.ThumbnailLoader
-import dev.g9.kit.buildFolders
 import dev.g9.kit.galleryCount
 import java.time.Instant
 import java.time.LocalDate
@@ -47,14 +46,15 @@ class FoldersActivity : NineActivity() {
         data class Folder(val folder: GalleryFolder, val mayBeLimited: Boolean) : Row {
             override val selectionKey get() = FolderRowKey.Folder(folder.bucketId)
         }
-        data class Trash(val items: List<GalleryItem>, val mayBeLimited: Boolean) : Row {
+        data class Trash(val photos: Int, val videos: Int, val newest: GalleryItem?, val mayBeLimited: Boolean) : Row {
             override val selectionKey get() = FolderRowKey.Trash
         }
     }
 
     private class Loaded(
         val folders: List<GalleryFolder>,
-        val trash: List<GalleryItem>,
+        val trash: GalleryStore.FolderTallies,
+        val trashNewest: GalleryItem?,
         val foldersMayBeLimited: Boolean,
         val trashMayBeLimited: Boolean,
     )
@@ -73,21 +73,36 @@ class FoldersActivity : NineActivity() {
 
 
     private val reloader = Reloader(
-        background = {
-            val all = GalleryStore.load(applicationContext, limit = GalleryStore.ALL_LIMIT)
-            if (all is GalleryRead.Available) {
-                val trash = GalleryStore.load(applicationContext, trashed = true, limit = GalleryStore.ALL_LIMIT)
-                if (trash is GalleryRead.Available) Loaded(
-                    buildFolders(all.items), trash.items,
-                    galleryMayBeLimited(all.items.size, GalleryStore.ALL_LIMIT),
-                    galleryMayBeLimited(trash.items.size, GalleryStore.ALL_LIMIT),
-                ) else null
-            } else {
-                null
-            }
-        },
+        background = { loadFolders() },
         onResult = ::onLoaded,
     )
+
+    /** Counts from two small columns, then only each folder's newest item in full (not every row). */
+    private fun loadFolders(): Loaded? {
+        val all = GalleryStore.tallyFolders(applicationContext, limit = GalleryStore.ALL_LIMIT) ?: return null
+        val trash = GalleryStore.tallyFolders(applicationContext, trashed = true, limit = GalleryStore.ALL_LIMIT)
+            ?: return null
+        val folders = ArrayList<GalleryFolder>(all.folders.size)
+        for (tally in all.folders) {
+            val read = GalleryStore.load(applicationContext, bucketId = tally.bucketId, limit = 1)
+            if (read !is GalleryRead.Available) return null
+            // emptied since it was counted
+            val newest = read.items.firstOrNull() ?: continue
+            folders += GalleryFolder(tally.bucketId, newest.folder.ifBlank { "Other" }, tally.count, newest)
+        }
+        val trashNewest = if (trash.rows > 0) {
+            val read = GalleryStore.load(applicationContext, trashed = true, limit = 1)
+            if (read !is GalleryRead.Available) return null
+            read.items.firstOrNull()
+        } else {
+            null
+        }
+        return Loaded(
+            folders.sortedByDescending { it.newest.addedAtMs }, trash, trashNewest,
+            galleryMayBeLimited(all.rows, GalleryStore.ALL_LIMIT),
+            galleryMayBeLimited(trash.rows, GalleryStore.ALL_LIMIT),
+        )
+    }
 
     private val binder = object : RowBinder {
         override fun rowCount(): Int = rows.size
@@ -104,10 +119,10 @@ class FoldersActivity : NineActivity() {
                 )
                 is Row.Trash -> rowView.bindRow(
                     "Trash",
-                    "${galleryShownCount(galleryCount(row.items), row.mayBeLimited)} · kept 30 days",
+                    "${galleryShownCount(galleryCount(row.photos, row.videos), row.mayBeLimited)} · kept 30 days",
                     selected,
                     false,
-                    row.items.firstOrNull()?.let { thumbs.get(it) },
+                    row.newest?.let { thumbs.get(it) },
                 )
             }
         }
@@ -208,7 +223,14 @@ class FoldersActivity : NineActivity() {
         }
         val previousFocus = rows.getOrNull(rowListView.selectedIndex)?.selectionKey
         rows = result.folders.map { Row.Folder(it, result.foldersMayBeLimited) } +
-            if (result.trash.isNotEmpty()) listOf(Row.Trash(result.trash, result.trashMayBeLimited)) else emptyList()
+            if (result.trash.rows > 0) {
+                listOf(Row.Trash(
+                    result.trash.folders.sumOf { it.photos }, result.trash.folders.sumOf { it.videos },
+                    result.trashNewest, result.trashMayBeLimited,
+                ))
+            } else {
+                emptyList()
+            }
         loaded = true
         rowListView.notifyDataChanged()
         focusInRefreshedFolders(previousFocus, rows.map { it.selectionKey })?.let(rowListView::setSelectedIndex)

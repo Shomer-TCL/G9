@@ -26,6 +26,7 @@ import dev.g9.kit.ThumbRowView
 import dev.g9.kit.ThumbnailLoader
 import dev.g9.kit.buildGalleryRows
 import dev.g9.kit.galleryCount
+import dev.g9.kit.galleryDayJump
 import dev.g9.kit.galleryMeta
 import dev.g9.kit.galleryTitle
 import java.time.LocalDate
@@ -341,6 +342,13 @@ class BrowseActivity : NineActivity() {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                 fileMenu.cancelFolderRequest()
                 rowListView.moveSelection(if (keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1)
+            }
+            // Left/Right jump to the first picture of the newer/older day, so a long list
+            // doesn't need one press per row.
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                fileMenu.cancelFolderRequest()
+                val direction = if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
+                galleryDayJump(rows, rowListView.selectedIndex, direction)?.let(rowListView::setSelectedIndex)
             }
             KeyEvent.KEYCODE_MENU -> if (event.repeatCount == 0) openMenu()
             KeyEvent.KEYCODE_BACK -> {

@@ -153,8 +153,22 @@ def main():
           lambda: any(" to trash?" in text(n).lower() and "providers.media" in n.get("package", "")
                       for n in ui().iter("node")))
     # Cancel deliberately; verify the exact fixture and its viewer remain, not just any image.
-    key("BACK")
-    until("returned to the same viewer after cancel", viewing)
+    # The dialog shows in the window dump before it takes input focus, so a single early
+    # BACK can be lost; press again until the viewer is back.
+    for _ in range(4):
+        time.sleep(1.5)
+        key("BACK")
+        try:
+            until("returned to the same viewer after cancel", viewing, seconds=6)
+            break
+        except RuntimeError:
+            pass
+    else:
+        deny = [n for n in ui().iter("node") if text(n).upper() == "DENY"
+                and "providers.media" in n.get("package", "")]
+        if deny:
+            tap_node(deny[0])
+    until("returned to the same viewer after cancel", viewing, seconds=20)
     remaining = adb("shell", "content", "query", "--uri", uri, "--projection", "_display_name")
     if IMAGE not in remaining or "regular file" not in adb("shell", "stat", "-c", "%F", phone):
         raise RuntimeError("Cancelling the system trash confirmation lost the fixture")

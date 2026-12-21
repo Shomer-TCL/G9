@@ -116,7 +116,17 @@ object MediaOps {
                 if (!bitmap.compress(format, quality(format), out)) return "couldn't prepare the photo; original unchanged"
             }
             if (normalizeJpeg) {
+                // Keep the original's date, camera and (if Android lets G9 read it) location.
+                val original = try {
+                    context.contentResolver.openInputStream(GalleryStore.contentUri(item))?.use { ExifInterface(it) }
+                } catch (e: Exception) {
+                    Log.w("G9", "read exif", e)
+                    null
+                }
                 val exif = ExifInterface(staged.absolutePath)
+                if (original != null) {
+                    for (tag in KEPT_EXIF_TAGS) original.getAttribute(tag)?.let { exif.setAttribute(tag, it) }
+                }
                 exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
                 exif.saveAttributes()
             }
@@ -343,6 +353,29 @@ object MediaOps {
 
     /** The photo upright (EXIF applied), whole or sampled down to about [maxSide]. */
     internal const val EDIT_PIXELS = 8_000_000L
+
+    /** EXIF tags copied from the original when a JPEG is saved over. */
+    private val KEPT_EXIF_TAGS = arrayOf(
+        ExifInterface.TAG_DATETIME,
+        ExifInterface.TAG_DATETIME_ORIGINAL,
+        ExifInterface.TAG_DATETIME_DIGITIZED,
+        ExifInterface.TAG_OFFSET_TIME,
+        ExifInterface.TAG_OFFSET_TIME_ORIGINAL,
+        ExifInterface.TAG_OFFSET_TIME_DIGITIZED,
+        ExifInterface.TAG_SUBSEC_TIME,
+        ExifInterface.TAG_SUBSEC_TIME_ORIGINAL,
+        ExifInterface.TAG_SUBSEC_TIME_DIGITIZED,
+        ExifInterface.TAG_MAKE,
+        ExifInterface.TAG_MODEL,
+        ExifInterface.TAG_GPS_LATITUDE,
+        ExifInterface.TAG_GPS_LATITUDE_REF,
+        ExifInterface.TAG_GPS_LONGITUDE,
+        ExifInterface.TAG_GPS_LONGITUDE_REF,
+        ExifInterface.TAG_GPS_ALTITUDE,
+        ExifInterface.TAG_GPS_ALTITUDE_REF,
+        ExifInterface.TAG_GPS_TIMESTAMP,
+        ExifInterface.TAG_GPS_DATESTAMP,
+    )
 
     fun decodeFull(
         context: Context, uri: Uri, maxSide: Int = 0,

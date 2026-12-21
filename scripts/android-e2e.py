@@ -171,4 +171,16 @@ if __name__ == "__main__":
             (OUT / "logcat.txt").write_text(adb("logcat", "-d", check=False), encoding="utf-8")
         except (OSError, subprocess.TimeoutExpired):
             pass
+        # Artifact storage can be full; also put a short summary in the job log.
+        try:
+            print("resumed:", [l.strip() for l in adb("shell", "dumpsys", "activity", "activities", check=False).splitlines()
+                               if "ResumedActivity" in l][:3])
+            for n in ui().iter("node"):
+                if text(n) or n.get("content-desc"):
+                    print("screen:", n.get("package"), n.get("resource-id", "").rsplit("/", 1)[-1],
+                          repr(text(n)[:60]), repr(n.get("content-desc", "")[:40]))
+            log = adb("logcat", "-d", "-v", "brief", "ActivityTaskManager:I", "AndroidRuntime:E", "*:S", check=False)
+            print("\n".join(log.splitlines()[-40:]))
+        except Exception as e:
+            print("diagnostics failed:", e)
         raise

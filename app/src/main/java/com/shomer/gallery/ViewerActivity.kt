@@ -663,7 +663,7 @@ class ViewerActivity : NineActivity() {
         if (current is Shown.Item) {
             if (scope == Scope.Trash) {
                 rows += MenuItem("Restore") { request { Actions.requestTrash(this, listOf(current.uri), trash = false) } }
-                rows += MenuItem("Delete for good…") { request { Actions.requestDelete(this, listOf(current.uri)) } }
+                rows += MenuItem("Delete for good…") { deleteForGood(current.uri) }
             } else if (Actions.HAS_TRASH) {
                 rows += MenuItem("Move to trash…") { request { Actions.requestTrash(this, listOf(current.uri), trash = true) } }
             } else {
@@ -679,6 +679,16 @@ class ViewerActivity : NineActivity() {
     }
 
     /** Android 10: no trash, so G9 asks first and then deletes for good. */
+    /** Android's own delete prompt confirms when it shows; when G9 may delete directly
+     *  ([Actions.canWriteDirect]) it asks first itself. */
+    private fun deleteForGood(uri: Uri) {
+        if (!Actions.canWriteDirect(this)) {
+            request { Actions.requestDelete(this, listOf(uri)) }
+            return
+        }
+        menuSheet.confirm("Delete this for good?", "Delete") { request { Actions.requestDelete(this, listOf(uri)) } }
+    }
+
     private fun deleteNow(item: GalleryItem) {
         menuSheet.confirm("Delete this for good? Android 10 has no trash.", "Delete") {
             inBackground({ if (MediaOps.deleteNow(this, listOf(item)) == 1) null else "couldn't delete it" }) { answer ->

@@ -45,8 +45,9 @@ private val g9App = NineApp(
                 the D-pad steps to the previous or next item; zoomed in, it pans.
                 OK plays or pauses a video and opens the menu on a photo.
 
-                On Android 11 and up, Android asks each time before G9 changes or trashes a
-                file, and the trash keeps things for 30 days. Android 10 has no trash: "Delete"
+                On Android 11 and up, Android asks before G9 changes or trashes a file, unless
+                the phone lets G9 do that itself (then G9 asks only before deleting for good),
+                and the trash keeps things for 30 days. Android 10 has no trash: "Delete"
                 there removes the file for good after G9 asks.
             """.trimIndent(),
             keyMap = listOf(

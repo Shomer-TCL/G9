@@ -400,6 +400,17 @@ class BrowseActivity : NineActivity() {
         }
     }
 
+    /** Android's own delete prompt confirms when it shows; when G9 may delete directly
+     *  ([Actions.canWriteDirect]) it asks first itself. */
+    private fun deleteForGood(items: List<GalleryItem>) {
+        if (!Actions.canWriteDirect(this)) {
+            request { Actions.requestDelete(this, uris(items)) }
+            return
+        }
+        val what = if (items.size == 1) "this" else "these ${items.size}"
+        menuSheet.confirm("Delete $what for good?", "Delete") { request { Actions.requestDelete(this, uris(items)) } }
+    }
+
     private fun openFolders() {
         // From a folder or the trash, the folders screen is already behind this one.
         if (scope == Scope.All) startActivity(Intent(this, FoldersActivity::class.java)) else finish()
@@ -415,7 +426,7 @@ class BrowseActivity : NineActivity() {
             items += MenuItem("Share$count") { share(chosen) }
             if (scope == Scope.Trash) {
                 items += MenuItem("Restore$count") { request { Actions.requestTrash(this, uris(chosen), trash = false) } }
-                items += MenuItem("Delete for good$count…") { request { Actions.requestDelete(this, uris(chosen)) } }
+                items += MenuItem("Delete for good$count…") { deleteForGood(chosen) }
             } else {
                 if (Actions.HAS_TRASH) {
                     items += MenuItem("Move to trash$count…") { request { Actions.requestTrash(this, uris(chosen), trash = true) } }

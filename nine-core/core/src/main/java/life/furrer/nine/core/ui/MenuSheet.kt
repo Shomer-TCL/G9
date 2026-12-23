@@ -82,7 +82,7 @@ class MenuSheet(context: Context) : FrameLayout(context) {
             setPadding(dp(ROW_SIDE_PADDING_DP), dp(QUESTION_TOP_PADDING_DP), dp(ROW_SIDE_PADDING_DP), dp(ROW_VERTICAL_PADDING_DP))
         }
         hintText = TextView(context).apply {
-            text = "↑↓ move · ok choose · back close"
+            text = "↑↓ move · ok choose · back › close"
             textSize = HINT_TEXT_SIZE_SP
             setTextColor(Palette.GRAY_FAINT)
             setPadding(dp(ROW_SIDE_PADDING_DP), dp(ROW_VERTICAL_PADDING_DP), dp(ROW_SIDE_PADDING_DP), dp(ROW_VERTICAL_PADDING_DP))

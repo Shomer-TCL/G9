@@ -34,7 +34,7 @@ class PermissionScreen(context: Context) : FrameLayout(context) {
         visibility = View.GONE
 
         val hint = TextView(context).apply {
-            text = "ok grant access · ‹ exit"
+            text = "ok grant access · back › exit"
             textSize = 11f
             setTextColor(Palette.GRAY_FAINT)
             setPadding(dp(16), dp(10), dp(16), dp(10))

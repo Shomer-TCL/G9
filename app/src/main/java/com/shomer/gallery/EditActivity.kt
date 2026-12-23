@@ -103,8 +103,8 @@ class EditActivity : NineActivity() {
         hintBar.setText(
             when {
                 busy -> "saving…"
-                crop != null && sizing -> "✥ size the box · menu ‹ soft key"
-                crop != null -> "✥ move the box · menu ‹ soft key"
+                crop != null && sizing -> "✥ size the box · menu ‹ · back ›"
+                crop != null -> "✥ move the box · menu ‹ · back ›"
                 else -> "menu ‹ soft key · back ›"
             },
         )

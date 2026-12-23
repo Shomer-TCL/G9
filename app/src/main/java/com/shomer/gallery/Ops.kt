@@ -166,7 +166,8 @@ class FileMenu(
 }
 
 /** A one-line name box over the screen. Keys: type with the keypad, Back deletes a letter
- *  (and closes the box when it's empty), OK saves, the left soft key offers Save or Cancel. */
+ *  (and closes the box when it's empty), OK saves, the left soft key offers Save or Cancel and
+ *  the right soft key cancels. */
 class RenameBox(context: Context) : FrameLayout(context) {
 
     private var onSave: ((String) -> Unit)? = null
@@ -217,7 +218,7 @@ class RenameBox(context: Context) : FrameLayout(context) {
             })
             addView(field, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(TextView(context).apply {
-                text = "ok save · ‹ delete letter · menu ‹ soft key"
+                text = "ok save · menu ‹ soft key · cancel › · back deletes a letter"
                 textSize = 12f
                 setTextColor(Palette.GRAY_DIM)
                 setPadding(0, dp(8), 0, 0)

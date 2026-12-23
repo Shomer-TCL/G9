@@ -2,7 +2,6 @@ package com.shomer.gallery;
 
 import android.app.Activity;
 import android.app.Application;
-import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
@@ -49,8 +48,7 @@ public final class TclMenuBar {
 
             @Override
             public void onActivityCreated(Activity a, Bundle state) {
-                // Older versions: from inside super.onCreate, still before the content in the usual order.
-                if (Build.VERSION.SDK_INT < 29) beforeContent(a);
+                // minSdk 29: onActivityPreCreated above always runs first.
             }
 
             @Override

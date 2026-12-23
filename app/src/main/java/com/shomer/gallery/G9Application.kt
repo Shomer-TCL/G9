@@ -9,6 +9,8 @@ import life.furrer.nine.core.NineSurface
 class G9Application : Application() {
     override fun onCreate() {
         super.onCreate()
+        // TCL's soft-key strip (MenuBar) is kept out of every window: built for that phone only.
+        TclMenuBar.install(this)
         Nine.init(g9App)
         // This copy leaves out nine-core's update module (it needs internet), so no setup
         // choices are adopted from it and updates are installed by hand.

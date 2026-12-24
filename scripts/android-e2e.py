@@ -63,13 +63,14 @@ def launch(activity):
         raise RuntimeError(f"Activity did not start: {result}")
 
 
-def scan_fixture(path, uri, projection, needle):
-    adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
-        "-d", "file://" + path)
+def scan_fixture(uri, projection, needle):
+    """A pushed file can be listed while Android still marks it as being written (is_pending=1),
+    which no other app is shown (run 51522596532); a scan of the storage ends that."""
     def media():
-        response = adb("shell", "content", "query", "--uri", uri, "--projection", projection)
-        return next((line for line in response.splitlines() if needle in line), None)
-    return until("synthetic item indexed by MediaStore", media)
+        adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", "external_primary")
+        response = adb("shell", "content", "query", "--uri", uri, "--projection", projection + ":is_pending")
+        return next((line for line in response.splitlines() if needle in line and "is_pending=0" in line), None)
+    return until("synthetic item indexed by MediaStore and finished", media)
 
 
 def check_crash(package):
@@ -112,33 +113,7 @@ def choose(label, require_picture=False):
     key(*(["DPAD_DOWN"] * labels.index(label)), "DPAD_CENTER")
 
 
-def settle_media():
-    """Waits until Android's media database works. On this emulator's first start its own upgrade
-    and its first scan sometimes collide ("no such table: files", then "database is locked" for
-    good, run 51521439862); restarting that process, as a reboot would, opens it afresh."""
-    def works():
-        out = ""
-        for volume in ("internal", "external_primary"):
-            out += adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", volume, check=False)
-        for volume in ("internal", "external"):
-            out += adb("shell", "content", "query", "--uri", f"content://media/{volume}/file", "--projection", "_id", check=False)
-        trouble = "no such table: files" in adb("logcat", "-d", "-s", "SQLiteLog:E", check=False)
-        locked = "database is locked" in adb("logcat", "-d", "-s", "SQLiteDatabase:E", "MediaProvider:W", check=False)
-        ok = not (trouble or locked) and "Exception" not in out and "Error" not in out
-        print("media database:", "works" if ok else f"trouble (missing table {trouble}, locked {locked}) {out[-300:]!r}", flush=True)
-        return ok
-    time.sleep(10)
-    for _ in range(4):
-        if works():
-            return
-        adb("shell", "su 0 pkill -f com.android.providers.media", check=False)
-        adb("logcat", "-c", check=False)
-        time.sleep(10)
-    print("media database: still in trouble; going on, the checks will tell", flush=True)
-
-
 def main():
-    settle_media()
     adb("install", "app/build/outputs/apk/debug/app-debug.apk")
     adb("shell", "pm", "grant", PACKAGE, "android.permission.READ_EXTERNAL_STORAGE")
     # Viewer menus are keypad-only; use a tall screen so the entire menu is accessible.
@@ -151,7 +126,7 @@ def main():
         local.write_bytes(png())
         adb("shell", "mkdir", "-p", folder)
         adb("push", str(local), phone)
-    row = scan_fixture(phone, STORE, "_id:_display_name", IMAGE)
+    row = scan_fixture(STORE, "_id:_display_name", IMAGE)
     ident = re.search(r"\b_id=(\d+)", row)
     if not ident:
         raise RuntimeError("The indexed fixture did not have an identifiable MediaStore row")

@@ -96,7 +96,10 @@ class ManualActivity : NineActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.TOP
             setPadding(ROW_SIDE_PADDING, 10, ROW_SIDE_PADDING, 10)
-            addView(keyView, LinearLayout.LayoutParams(keyColumnWidth, ViewGroup.LayoutParams.WRAP_CONTENT))
+            // A heading ("— Cards —") has no description and takes the whole line.
+            val width = if (description.isEmpty()) ViewGroup.LayoutParams.MATCH_PARENT else keyColumnWidth
+            addView(keyView, LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT))
+            if (description.isEmpty()) return@apply
             addView(descriptionView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
     }

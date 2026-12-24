@@ -212,6 +212,10 @@ def check(f):
             shot(f"FAILED-{f.__name__}")
             (OUT / f"FAILED-{f.__name__}.log").write_text(adb("logcat", "-d", check=False), encoding="utf-8")
             (OUT / f"FAILED-{f.__name__}.xml").write_text((OUT / "window.xml").read_text(encoding="utf-8"), encoding="utf-8")
+            # Android's question stays up when the app is stopped and would cover the next check.
+            deny = next((n for n in ui().iter("node") if text(n).upper() == "DENY"), None)
+            if deny is not None:
+                base.tap_node(deny)
         except Exception as e2:
             print("diagnostics failed:", e2)
 
@@ -531,6 +535,18 @@ def open_trash():
     key("DPAD_CENTER")
 
 
+def answer_android(label):
+    """Presses a button of Android's own question with the keys, as on the phone."""
+    for _ in range(8):
+        focused = next((text(n).upper() for n in ui().iter("node") if n.get("focused") == "true"), None)
+        if focused == label:
+            key("DPAD_CENTER")
+            return
+        key("DPAD_LEFT" if label == "DENY" else "DPAD_RIGHT")
+        time.sleep(.5)
+    raise RuntimeError(f"The keys can't reach {label}; focus on {focused!r}")
+
+
 def trash_android_prompt():
     "where Android guards the files, its own question names the count and a no changes nothing"
     allow_direct(False)
@@ -544,14 +560,14 @@ def trash_android_prompt():
         shows("trash?")
         time.sleep(1.5)
         shot("prompt-1")
-        key("BACK")
+        # Back doesn't close this window of Android's: it wants Deny or Allow.
+        answer_android("DENY")
         shows("Nothing changed")
         assert len(trashed()) == n0
         key("0")
         shows("trash?")
         time.sleep(1.5)
-        node = next(n for n in ui().iter("node") if text(n).upper() == "ALLOW")
-        base.tap_node(node)
+        answer_android("ALLOW")
         shows("Moved 2 to the trash")
         assert len(trashed()) == n0 + 2
     finally:

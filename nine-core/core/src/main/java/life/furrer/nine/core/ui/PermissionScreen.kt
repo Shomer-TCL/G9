@@ -33,12 +33,7 @@ class PermissionScreen(context: Context) : FrameLayout(context) {
         setBackgroundColor(Palette.BLACK)
         visibility = View.GONE
 
-        val hint = TextView(context).apply {
-            text = "ok grant access · back › exit"
-            textSize = 11f
-            setTextColor(Palette.GRAY_FAINT)
-            setPadding(dp(16), dp(10), dp(16), dp(10))
-        }
+        val hint = SoftKeyBar(context).apply { set("", "Allow", "Exit") }
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(messageView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))

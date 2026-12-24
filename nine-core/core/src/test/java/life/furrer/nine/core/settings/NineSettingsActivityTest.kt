@@ -98,11 +98,11 @@ class NineSettingsActivityTest {
     }
 
     @Test
-    fun `About section has Intro, Key mapping, About, Open website in every app`() {
+    fun `About section has Intro, Shortcuts, About, Open website in every app`() {
         val activity = buildActivity()
         val labels = rows(activity).map { it.text.toString() }
         assertTrue(labels.contains("Intro"))
-        assertTrue(labels.contains("Key mapping"))
+        assertTrue(labels.contains("Shortcuts"))
         assertTrue(labels.contains("About"))
         assertTrue(labels.contains("Open website"))
     }

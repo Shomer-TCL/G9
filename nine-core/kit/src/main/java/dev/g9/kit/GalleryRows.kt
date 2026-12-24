@@ -27,6 +27,8 @@ data class GalleryItem(
     val displayName: String = "",
     /** For an item in the trash: when Android deletes it for good. 0 otherwise. */
     val expiresAtMs: Long = 0L,
+    /** When the file last changed, so a turned or edited photo gets a fresh thumbnail. */
+    val modifiedAtMs: Long = 0L,
 )
 
 /** A folder on the folders screen: its newest item stands in as its thumbnail. */
@@ -35,7 +37,8 @@ data class GalleryFolder(val bucketId: Long, val name: String, val count: Int, v
 sealed interface GalleryRow {
     fun isSelectable(): Boolean
 
-    data class DayHeader(val label: String) : GalleryRow {
+    /** [count] is how many items follow it; 0 when the list doesn't say. */
+    data class DayHeader(val label: String, val count: Int = 0) : GalleryRow {
         override fun isSelectable() = false
     }
 

@@ -16,6 +16,7 @@ import life.furrer.nine.core.NineSurface
 import life.furrer.nine.core.manual.ManualActivity
 import life.furrer.nine.core.prefs.BackupFlow
 import life.furrer.nine.core.prefs.NinePrefs
+import life.furrer.nine.core.ui.addSoftKeyBar
 import life.furrer.nine.core.ui.Dimens
 import life.furrer.nine.core.ui.MenuSheet
 import life.furrer.nine.core.ui.NineActivity
@@ -91,6 +92,7 @@ abstract class NineSettingsActivity : NineActivity() {
         // Over the rows, in the content frame itself: the rows stay the content's first child.
         menuSheet = MenuSheet(this)
         addContentView(menuSheet, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        addSoftKeyBar(scrollView, "Shortcuts", "Change", "Back")
 
         // A section with no rows (e.g. Backup, before a later phase gives every app one) renders
         // nothing at all, header included, rather than an empty heading with nothing under it.
@@ -156,15 +158,17 @@ abstract class NineSettingsActivity : NineActivity() {
         scope.action("Intro") {
             startActivity(ManualActivity.intentFor(this, ManualActivity.PAGE_INTRO, surface.id))
         }
-        scope.action("Key mapping") {
-            startActivity(ManualActivity.intentFor(this, ManualActivity.PAGE_KEY_MAPPING, surface.id))
-        }
+        scope.action("Shortcuts") { openShortcuts(surface.id) }
         scope.action("About") {
             startActivity(ManualActivity.intentFor(this, ManualActivity.PAGE_ABOUT, surface.id))
         }
         scope.action("Open website") {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Nine.app.websiteUrl)))
         }
+    }
+
+    private fun openShortcuts(surfaceId: String) {
+        startActivity(ManualActivity.intentFor(this, ManualActivity.PAGE_KEY_MAPPING, surfaceId))
     }
 
     private fun addSectionHeader(container: LinearLayout, title: String, isFirst: Boolean): View {
@@ -273,6 +277,10 @@ abstract class NineSettingsActivity : NineActivity() {
                 val onSelect = spec.onSelect
                 if (onSelect != null) onSelect() else spec.adjust(1)
                 render()
+                return true
+            }
+            KeyEvent.KEYCODE_MENU -> {
+                if (event.repeatCount == 0) openShortcuts(intent.getStringExtra(EXTRA_SURFACE).orEmpty())
                 return true
             }
             KeyEvent.KEYCODE_BACK -> {

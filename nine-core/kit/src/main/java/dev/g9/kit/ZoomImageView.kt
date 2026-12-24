@@ -7,16 +7,24 @@ import android.graphics.drawable.Drawable
 import android.widget.ImageView
 import life.furrer.nine.core.ui.Palette
 
-/** A picture fitted to the screen on black, with the keypad's zoom: [toggleZoom] goes to [zoom]x
- *  on the centre and back, [pan] moves a zoomed picture, clamped so it never leaves the screen.
- *  An animated drawable (GIF, animated WebP) starts when set and stops when replaced. */
+/** The keypad's zoom steps, as times the size that fits the screen. */
+internal val ZOOM_STEPS = floatArrayOf(1f, 1.5f, 2.5f, 4f, 6f)
+private const val TOGGLE_STEP = 2
+
+/** A picture fitted to the screen on black, with the keypad's zoom: [zoomIn] and [zoomOut] go one
+ *  step, [fit] back to the whole picture, and [pan] moves a zoomed picture, clamped so it never
+ *  leaves the screen. An animated drawable (GIF, animated WebP) starts when set and stops when
+ *  replaced. */
 class ZoomImageView(context: Context) : ImageView(context) {
 
-    /** How far OK zooms in on the centre. */
-    var zoom: Float = 2.5f
-
-    var isZoomed = false
+    /** Which of [ZOOM_STEPS] is on. */
+    var zoomStep = 0
         private set
+
+    val isZoomed: Boolean get() = zoomStep > 0
+
+    /** "2.5x", for the hint line. */
+    val zoomLabel: String get() = ZOOM_STEPS[zoomStep].let { if (it % 1f == 0f) "${it.toInt()}x" else "${it}x" }
 
     private var panX = 0f
     private var panY = 0f
@@ -32,7 +40,7 @@ class ZoomImageView(context: Context) : ImageView(context) {
     /** Replaces the picture and goes back to the whole of it. */
     fun show(picture: Drawable?) {
         (drawable as? AnimatedImageDrawable)?.stop()
-        isZoomed = false
+        zoomStep = 0
         panX = 0f
         panY = 0f
         setImageDrawable(picture)
@@ -40,12 +48,33 @@ class ZoomImageView(context: Context) : ImageView(context) {
         (picture as? AnimatedImageDrawable)?.start()
     }
 
-    fun toggleZoom() {
-        if (!hasPicture) return
-        isZoomed = !isZoomed
-        panX = 0f
-        panY = 0f
+    /** Puts a sharper copy of the same picture in place, keeping the zoom and the spot. */
+    fun sharpen(picture: Drawable) {
+        setImageDrawable(picture)
         applyMatrix()
+    }
+
+    /** @return false when it is already as close as it goes. */
+    fun zoomIn(): Boolean = zoomTo(zoomStep + 1)
+
+    /** @return false when the whole picture already shows. */
+    fun zoomOut(): Boolean = zoomTo(zoomStep - 1)
+
+    fun fit(): Boolean = isZoomed && zoomTo(0)
+
+    fun toggleZoom() {
+        zoomTo(if (isZoomed) 0 else TOGGLE_STEP)
+    }
+
+    private fun zoomTo(step: Int): Boolean {
+        if (!hasPicture || step !in ZOOM_STEPS.indices || step == zoomStep) return false
+        // The spot in the middle of the screen stays in the middle.
+        val ratio = ZOOM_STEPS[step] / ZOOM_STEPS[zoomStep]
+        zoomStep = step
+        panX *= ratio
+        panY *= ratio
+        applyMatrix()
+        return true
     }
 
     /** A quarter of the screen per key press reads as one deliberate step. */
@@ -66,7 +95,7 @@ class ZoomImageView(context: Context) : ImageView(context) {
         val vh = height.toFloat()
         if (vw == 0f || vh == 0f || dw <= 0f || dh <= 0f) return
         val fit = minOf(vw / dw, vh / dh)
-        val scale = if (isZoomed) fit * zoom else fit
+        val scale = fit * ZOOM_STEPS[zoomStep]
         val maxPanX = ((dw * scale - vw) / 2).coerceAtLeast(0f)
         val maxPanY = ((dh * scale - vh) / 2).coerceAtLeast(0f)
         panX = panX.coerceIn(-maxPanX, maxPanX)

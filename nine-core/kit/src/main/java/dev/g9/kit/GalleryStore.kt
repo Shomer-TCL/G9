@@ -86,6 +86,7 @@ object GalleryStore {
             MediaStore.MediaColumns.DATA,
             MediaStore.MediaColumns.MIME_TYPE,
             MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.DATE_MODIFIED,
         ) + (if (HAS_TRASH) arrayOf(MediaStore.MediaColumns.DATE_EXPIRES) else emptyArray())
         val image = MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE
         val video = MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
@@ -140,6 +141,7 @@ object GalleryStore {
                         mimeType = c.getString(idx(MediaStore.MediaColumns.MIME_TYPE)) ?: if (isVideo) "video/mp4" else "image/jpeg",
                         displayName = c.getString(idx(MediaStore.MediaColumns.DISPLAY_NAME)).orEmpty(),
                         expiresAtMs = if (HAS_TRASH) c.getLong(idx(MediaStore.MediaColumns.DATE_EXPIRES)) * 1000L else 0L,
+                        modifiedAtMs = c.getLong(idx(MediaStore.MediaColumns.DATE_MODIFIED)) * 1000L,
                     )
                 }
             }

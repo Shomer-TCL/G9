@@ -110,6 +110,10 @@ class ThumbRowView(context: Context) : LinearLayout(context) {
     private data class Bound(val title: String, val meta: String, val selected: Boolean, val marked: Boolean, val bitmap: Bitmap?)
 }
 
+/** Differs whenever the file behind [item] has changed. */
+internal fun thumbnailStamp(item: GalleryItem): Long =
+    ((item.modifiedAtMs * 31 + item.sizeBytes) * 31 + item.width) * 31 + item.height
+
 /** Loads list thumbnails one at a time off the main thread, keeps the last [cacheSize] in memory,
  *  and calls [onLoaded] on the main thread when one arrives so the list can re-bind.
  *
@@ -128,6 +132,10 @@ class ThumbnailLoader(
     private val executor = Executors.newSingleThreadExecutor()
     private val cache = LruCache<Long, Bitmap>(cacheSize)
     private val loading = HashSet<Long>()
+    /** Files Android can't make a thumbnail of: asked once, not on every redraw. */
+    private val failed = HashSet<Long>()
+    /** Which version of each item's file its thumbnail is of. */
+    private val stamps = HashMap<Long, Long>()
     private val epoch = ThumbnailEpoch()
 
     /** Which row each item is in, and which row is selected — read on the loader's thread. */
@@ -137,11 +145,26 @@ class ThumbnailLoader(
     private var closed = false
 
     /** The cached thumbnail, or null after queueing a load for it. Main thread. */
-    fun get(item: GalleryItem): Bitmap? = get(item.id) { GalleryStore.thumbnail(appContext, item, sidePx) }
+    fun get(item: GalleryItem): Bitmap? = get(item, prepare = { it })
+
+    /** The same, with [prepare] run on the loader's thread before it is kept (cutting it to size). */
+    fun get(item: GalleryItem, prepare: (Bitmap) -> Bitmap?): Bitmap? {
+        val stamp = thumbnailStamp(item)
+        if (stamps.put(item.id, stamp) != stamp) {
+            // The file changed since (turned, edited): its old picture is no longer right.
+            cache.remove(item.id)
+            failed.remove(item.id)
+        }
+        return get(item.id) { GalleryStore.thumbnail(appContext, item, sidePx)?.let(prepare) }
+    }
+
+    /** Whether the last try found no thumbnail for [key]. */
+    fun hasFailed(key: Long): Boolean = key in failed
 
     fun get(key: Long, load: () -> Bitmap?): Bitmap? {
         cache.get(key)?.let { return it }
-        if (closed || !loading.add(key)) return null
+        if (closed || key in failed || !loading.add(key)) return null
+        val stamp = stamps[key]
         val issued = epoch.snapshot()
         executor.execute {
             if (!epoch.isCurrent(issued)) return@execute
@@ -151,7 +174,19 @@ class ThumbnailLoader(
             main.post {
                 if (!epoch.isCurrent(issued)) return@post
                 loading.remove(key)
-                if (closed || bitmap == null) return@post
+                if (closed) return@post
+                if (stamps[key] != stamp) {
+                    // Changed while it was loading: ask again.
+                    onLoaded()
+                    return@post
+                }
+                if (bitmap == null) {
+                    if (wanted) {
+                        failed.add(key)
+                        onLoaded()
+                    }
+                    return@post
+                }
                 cache.put(key, bitmap)
                 onLoaded()
             }
@@ -166,6 +201,8 @@ class ThumbnailLoader(
         epoch.invalidate()
         cache.evictAll()
         loading.clear()
+        failed.clear()
+        stamps.clear()
     }
 
     fun close() {

@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import life.furrer.nine.core.Nine
+import life.furrer.nine.core.ui.addSoftKeyBar
 import life.furrer.nine.core.ui.Dimens
 import life.furrer.nine.core.ui.NineActivity
 import life.furrer.nine.core.ui.Palette
@@ -39,7 +40,7 @@ class ManualActivity : NineActivity() {
         val page = intent.getStringExtra(EXTRA_PAGE) ?: PAGE_INTRO
         val surface = Nine.surface(intent.getStringExtra(EXTRA_SURFACE))
         val title = when (page) {
-            PAGE_KEY_MAPPING -> "Key mapping"
+            PAGE_KEY_MAPPING -> "Shortcuts"
             PAGE_ABOUT -> "About"
             else -> "Intro"
         }
@@ -78,6 +79,7 @@ class ManualActivity : NineActivity() {
             addView(container)
         }
         setContentView(scroll)
+        addSoftKeyBar(scroll, "", "", "Back")
     }
 
     /** One row: a fixed-width key-combo column and a wrapping description column, aligned like a

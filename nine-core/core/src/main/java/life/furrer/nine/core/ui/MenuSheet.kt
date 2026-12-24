@@ -1,6 +1,9 @@
 package life.furrer.nine.core.ui
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.text.TextPaint
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -10,8 +13,24 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /** A [enabled] = false row is dimmed and can't be chosen: OK does nothing on it and Up/Down skip
- *  over it. */
-data class MenuItem(val label: String, val enabled: Boolean = true, val action: () -> Unit)
+ *  over it. [key] names the key that does the same without the menu, shown at the row's end. */
+data class MenuItem(val label: String, val enabled: Boolean = true, val key: String = "", val action: () -> Unit)
+
+/** A menu row with its shortcut key drawn at the right end. */
+private class MenuRow(context: Context, private val key: String) : TextView(context) {
+    private val keyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 14f * resources.displayMetrics.scaledDensity
+        textAlign = Paint.Align.RIGHT
+        color = Palette.GRAY_MUTED
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (key.isEmpty()) return
+        val base = height / 2f - (keyPaint.ascent() + keyPaint.descent()) / 2
+        canvas.drawText(key, width - dp(ROW_SIDE_PADDING_DP).toFloat(), base, keyPaint)
+    }
+}
 
 /** Black at ~82% opacity — leaves the content behind at roughly the ~18% visibility §9.6 calls
  *  for, without touching that content view's own alpha (and having to restore it on close). */
@@ -26,7 +45,6 @@ private const val ROW_SIDE_PADDING_DP = Dimens.SIDE_PADDING_DP
 // uses — the menu previously used a much larger 10dp here, which read as oddly loose next to
 // those other rows.
 private const val ROW_VERTICAL_PADDING_DP = Dimens.ROW_VERTICAL_PADDING_DP
-private const val HINT_TEXT_SIZE_SP = 11f
 private const val QUESTION_TEXT_SIZE_SP = 15f
 private const val QUESTION_TOP_PADDING_DP = 10
 
@@ -42,7 +60,6 @@ class MenuSheet(context: Context) : FrameLayout(context) {
     private var selectedIndex: Int = 0
     private val listContainer: LinearLayout
     private val listScroll: ScrollView
-    private val hintText: TextView
     private val questionText: TextView
     private val column: LinearLayout
 
@@ -68,7 +85,7 @@ class MenuSheet(context: Context) : FrameLayout(context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 // Leaves room for the question and hint, so a long menu scrolls instead of
                 // pushing them off the screen.
-                val cap = (resources.displayMetrics.heightPixels * MAX_HEIGHT_FRACTION).toInt() - dp(48)
+                val cap = (resources.displayMetrics.heightPixels * MAX_HEIGHT_FRACTION).toInt() - dp(56)
                 super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST))
             }
         }.apply {
@@ -81,19 +98,14 @@ class MenuSheet(context: Context) : FrameLayout(context) {
             setTextColor(Palette.GRAY_DIM)
             setPadding(dp(ROW_SIDE_PADDING_DP), dp(QUESTION_TOP_PADDING_DP), dp(ROW_SIDE_PADDING_DP), dp(ROW_VERTICAL_PADDING_DP))
         }
-        hintText = TextView(context).apply {
-            text = "↑↓ move · ok choose · back › close"
-            textSize = HINT_TEXT_SIZE_SP
-            setTextColor(Palette.GRAY_FAINT)
-            setPadding(dp(ROW_SIDE_PADDING_DP), dp(ROW_VERTICAL_PADDING_DP), dp(ROW_SIDE_PADDING_DP), dp(ROW_VERTICAL_PADDING_DP))
-        }
+        val softKeys = SoftKeyBar(context).apply { set("Close", "Select", "Back") }
         val rule = View(context).apply { setBackgroundColor(Palette.DIVIDER) }
         column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Palette.BLACK)
             addView(rule, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)))
             addView(listScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(hintText, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(softKeys, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         addView(
             column,
@@ -124,7 +136,7 @@ class MenuSheet(context: Context) : FrameLayout(context) {
     private fun renderItems() {
         listContainer.removeAllViews()
         items.forEachIndexed { index, item ->
-            val row = TextView(context).apply {
+            val row = MenuRow(context, item.key).apply {
                 text = item.label
                 textSize = ROW_TEXT_SIZE_SP
                 setPadding(dp(ROW_SIDE_PADDING_DP), dp(ROW_VERTICAL_PADDING_DP), dp(ROW_SIDE_PADDING_DP), dp(ROW_VERTICAL_PADDING_DP))
@@ -140,6 +152,7 @@ class MenuSheet(context: Context) : FrameLayout(context) {
     private fun styleRows() {
         items.forEachIndexed { index, item ->
             val row = listContainer.getChildAt(index) as? TextView ?: return@forEachIndexed
+            row.isSelected = index == selectedIndex
             row.applyRowSelectionStyle(selected = index == selectedIndex && item.enabled)
             if (!item.enabled) row.setTextColor(Palette.GRAY_FAINT)
         }

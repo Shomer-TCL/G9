@@ -1,0 +1,670 @@
+"""The gallery on a screen like the Flip 2's (240x320, keys only, Android 11), with some 300 photos
+and videos put there by someone else, as the camera and other apps do. Every check runs even when
+one before it failed; the screenshots are in smoke-out/."""
+import hashlib
+import importlib.util
+import io
+import pathlib
+import re
+import subprocess
+import sys
+import time
+import traceback
+
+from PIL import Image, ImageChops, ImageDraw, ImageOps
+
+spec = importlib.util.spec_from_file_location("base", pathlib.Path(__file__).with_name("android-e2e.py"))
+base = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(base)
+adb, until, ui, key, text = base.adb, base.until, base.ui, base.key, base.text
+
+OUT = base.OUT
+PACKAGE = base.PACKAGE
+CAMERA = "/sdcard/DCIM/Camera"
+SHOTS = "/sdcard/Pictures/Screenshots"
+DOWNLOAD = "/sdcard/Download"
+CHAT = "/sdcard/WhatsApp Images"
+MOVIES = "/sdcard/Movies"
+CARD = re.compile(r"^(.*), (photo|video [\d:]+)(?:, (.*?))??(?:, (ticked|not ticked))?$")
+failures = []
+
+
+# ── Reading the screen ──────────────────────────────────────────────────────────────────────
+
+def shot(name):
+    raw = subprocess.run(["adb", "exec-out", "screencap", "-p"], check=True, timeout=45, stdout=subprocess.PIPE).stdout
+    (OUT / f"{name}.png").write_bytes(raw)
+    return Image.open(io.BytesIO(raw)).convert("RGB")
+
+
+def differ(a, b):
+    """Share of the picture that differs, leaving out the clock and the lines at the foot."""
+    box = (0, 30, 240, 240)
+    d = ImageChops.difference(a.crop(box), b.crop(box)).convert("L").point(lambda v: 255 if v > 24 else 0)
+    return d.histogram()[255] / (d.width * d.height)
+
+
+def texts():
+    return [text(n) for n in ui().iter("node") if text(n)]
+
+
+def shows(part, seconds=20):
+    seen = []
+
+    def there():
+        seen[:] = texts()
+        return next((t for t in seen if part.lower() in t.lower()), None)
+    try:
+        return until(f"text {part!r}", there, seconds)
+    except RuntimeError as e:
+        raise RuntimeError(f"{e}; on screen: {seen}") from None
+
+
+def card():
+    """(name, kind, section, ticked) of the selected card."""
+    def read():
+        for n in ui().iter("node"):
+            m = CARD.match(n.get("content-desc", ""))
+            if m:
+                return m.groups()
+        return None
+    return until("a selected card", read, 25)
+
+
+def choose(label):
+    """Opens the menu when none shows, walks to the row and presses OK."""
+    def rows():
+        for n in ui().iter("node"):
+            kids = [c for c in n if c.tag == "node"]
+            if kids and all(text(c) for c in kids) and any(c.get("selected") == "true" for c in kids):
+                return kids
+        return None
+    if not rows():
+        key("MENU")
+    for _ in range(12):
+        kids = until("a menu", rows, 15)
+        labels = [text(c) for c in kids]
+        at = next(i for i, c in enumerate(kids) if c.get("selected") == "true")
+        want = next((i for i, l in enumerate(labels) if l.startswith(label)), None)
+        if want == at:
+            key("DPAD_CENTER")
+            return
+        if want is None:
+            key(*["DPAD_DOWN"] * max(1, len(kids) - at))
+        else:
+            key(*["DPAD_DOWN" if want > at else "DPAD_UP"] * abs(want - at))
+    raise RuntimeError(f"No menu row {label!r}; last seen {labels}")
+
+
+# ── Files ───────────────────────────────────────────────────────────────────────────────────
+
+def ls(folder, hidden=False):
+    out = adb("shell", f"ls -1 {'-A' if hidden else ''} '{folder}' 2>/dev/null", check=False)
+    return [l.strip() for l in out.splitlines() if l.strip()]
+
+
+def trashed():
+    return [f for d in (CAMERA, SHOTS, DOWNLOAD, CHAT, MOVIES) for f in ls(d, hidden=True) if f.startswith(".trashed-")]
+
+
+def pull(path):
+    raw = subprocess.run(["adb", "exec-out", f"cat '{path}'"], check=True, timeout=45, stdout=subprocess.PIPE).stdout
+    return raw
+
+
+def size_shown(raw):
+    return ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).size
+
+
+def where(name):
+    return next(f"{d}/{name}" for d in (CAMERA, SHOTS, DOWNLOAD, CHAT, MOVIES) if name in ls(d))
+
+
+def fixtures():
+    local = OUT.parent / "fixtures"
+    batches = [  # days ago, folder, name, how many
+        (45, CAMERA, "IMG_A", 80), (12, CAMERA, "IMG_B", 80), (3, CAMERA, "IMG_C", 60),
+        (3, SHOTS, "Screenshot_", 30), (1, DOWNLOAD, "DL_", 25), (1, CHAT, "WA_", 12), (0, CAMERA, "IMG_D", 13),
+    ]
+    adb("root", check=False)
+    time.sleep(3)
+    adb("wait-for-device")
+    adb("shell", "settings", "put", "global", "auto_time", "0")
+    now = int(time.time())
+    n = 0
+    for days, folder, name, count in batches:
+        here = local / name
+        here.mkdir(parents=True, exist_ok=True)
+        for i in range(count):
+            n += 1
+            im = Image.new("RGB", (1200, 900), ((n * 47) % 200, (n * 83) % 200, (n * 29) % 200))
+            d = ImageDraw.Draw(im)
+            d.rectangle((0, 0, 400, 300), fill=(230, 40, 40))
+            d.rectangle((800, 600, 1200, 900), fill=(240, 220, 40))
+            d.line((0, 900, 1200, 0), fill=(255, 255, 255), width=12)
+            im.save(here / f"{name}{i:03d}.jpg", quality=80)
+        adb("shell", "date", f"@{now - days * 86400}")
+        adb("shell", f"mkdir -p '{folder}'")
+        subprocess.run(["adb", "push", *map(str, sorted(here.iterdir())), folder], check=True, timeout=240, stdout=subprocess.DEVNULL)
+        if days == 1 and folder == CHAT:
+            adb("shell", "mkdir", "-p", MOVIES)
+            for i in range(2):
+                clip = local / f"VID_{i}.mp4"
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc=size=320x240:rate=15:duration={8 + 60 * i}",
+                                "-pix_fmt", "yuv420p", "-threads", "2", str(clip)], check=True, timeout=240)
+                adb("push", str(clip), MOVIES)
+        subprocess.run(["adb", "shell", "content", "call", "--uri", "content://media", "--method", "scan_volume",
+                        "--arg", "external_primary"], check=True, timeout=240, stdout=subprocess.DEVNULL)
+    adb("shell", "date", f"@{int(time.time())}")
+    rows = adb("shell", "content", "query", "--uri", "content://media/external/file", "--projection", "owner_package_name:date_added",
+               "--where", "media_type in (1,3)").splitlines()
+    print("indexed", len(rows), "first", rows[:2])
+    if len(rows) < 300:
+        raise RuntimeError(f"Only {len(rows)} items were indexed")
+    if any(PACKAGE in r for r in rows):
+        raise RuntimeError("The gallery owns some of the test files")
+
+
+# ── Checks ──────────────────────────────────────────────────────────────────────────────────
+
+def allow_direct(on):
+    """The ROM lets the gallery change photos without Android's prompt; other phones don't."""
+    for op in ("WRITE_MEDIA_IMAGES", "WRITE_MEDIA_VIDEO"):
+        adb("shell", "appops", "set", PACKAGE, op, "allow" if on else "default")
+
+
+def home():
+    key("WAKEUP")
+    adb("shell", "am", "force-stop", PACKAGE)
+    adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.BrowseActivity")
+    return card()
+
+
+def go_section(label):
+    for _ in range(12):
+        if card()[2] == label:
+            return
+        key("3")
+    raise RuntimeError(f"No section {label}")
+
+
+def check(f):
+    print(f"── {f.__name__}: {f.__doc__}", flush=True)
+    t = time.monotonic()
+    try:
+        adb("logcat", "-c", check=False)
+        adb("logcat", "-b", "crash", "-c", check=False)
+        f()
+        base.check_crash(PACKAGE)
+        print(f"   PASS ({time.monotonic() - t:.0f} s)", flush=True)
+    except Exception as e:
+        failures.append(f"{f.__name__}: {e}")
+        traceback.print_exc()
+        try:
+            shot(f"FAILED-{f.__name__}")
+            (OUT / f"FAILED-{f.__name__}.log").write_text(adb("logcat", "-d", check=False), encoding="utf-8")
+            (OUT / f"FAILED-{f.__name__}.xml").write_text((OUT / "window.xml").read_text(encoding="utf-8"), encoding="utf-8")
+        except Exception as e2:
+            print("diagnostics failed:", e2)
+
+
+def grid_and_groups():
+    "cards in sections; every grouping; remembered after a restart; memory with 300 items"
+    home()
+    time.sleep(3)
+    shot("grid-1-type")
+    seen = texts()
+    for wanted in ("Menu", "Open"):
+        assert wanted in seen, (wanted, seen)
+    first = card()
+    assert first[2] == "Pictures", first
+    key("DPAD_RIGHT")
+    second = card()
+    assert second[0] != first[0], (first, second)
+    key("DPAD_DOWN", "DPAD_LEFT")
+    assert card()[0] not in (first[0], second[0])
+    sections = ["Pictures"]
+    for i in range(6):
+        key("3")
+        s = card()[2]
+        if s != sections[-1]:
+            sections.append(s)
+            time.sleep(1.5)
+            shot(f"grid-2-section-{len(sections)}-{s.split()[0]}")
+    assert sections[:3] == ["Pictures", "Videos", "Screenshots"] and len(sections) == 5, sections
+    assert {"Download", "WhatsApp Images"} <= set(sections), sections
+    names = {}
+    for group in ("day", "week", "month"):
+        home()
+        key("STAR")
+        shows(f"Grouped by {group}")
+        time.sleep(1.5)
+        shot(f"grid-3-{group}")
+        names[group] = [card()[2]]
+        for _ in range(5):
+            key("3")
+            s = card()[2]
+            if s != names[group][-1]:
+                names[group].append(s)
+        shot(f"grid-3-{group}-end")
+    print("   sections:", names)
+    assert names["day"][0] == "Today" and len(names["day"]) == 5, names
+    assert len(names["week"]) >= 3 and len(names["month"]) >= 2, names
+    # Month was the last one chosen: a fresh start still has it.
+    assert home()[2] == names["month"][0]
+    key("STAR")
+    shows("Not grouped")
+    assert card()[2] is None, card()
+    shot("grid-4-none")
+    choose("Group by")
+    time.sleep(1)
+    shot("grid-5-group-menu")
+    choose("Type")
+    assert card()[2] == "Pictures"
+    key(*["9"] * 25)
+    key(*["7"] * 25)
+    key(*["DPAD_DOWN"] * 25)
+    time.sleep(2)
+    shot("grid-6-scrolled")
+    mem = adb("shell", "dumpsys", "meminfo", PACKAGE)
+    total = int(re.search(r"TOTAL(?: PSS)?:?\s+(\d+)", mem).group(1))
+    print("   memory after scrolling through 300 items:", total // 1024, "MB")
+    print("  ", *[l.strip() for l in adb("shell", "dumpsys", "gfxinfo", PACKAGE).splitlines() if "Janky" in l or "90th" in l][:2])
+    assert total < 160 * 1024, total
+
+
+def help_page():
+    "the Shortcuts page opens from the menu"
+    home()
+    key("MENU")
+    time.sleep(1)
+    shot("menu-1-card")
+    choose("Shortcuts")
+    shows("Group by type, day")
+    shot("shortcuts")
+
+
+def viewer():
+    "zoom, pan, fit, next and previous, details, turn"
+    home()
+    name = card()[0]
+    key("DPAD_CENTER")
+    shows("1 of ")
+    time.sleep(2)
+    whole = shot("viewer-1")
+    key("3")
+    time.sleep(1)
+    near = shot("viewer-2-zoomed")
+    key("3", "3")
+    time.sleep(3)
+    nearer = shot("viewer-3-closer")
+    key("DPAD_RIGHT", "DPAD_DOWN")
+    time.sleep(1)
+    moved = shot("viewer-4-panned")
+    key("2")
+    time.sleep(1)
+    again = shot("viewer-5-fit")
+    print("   zoom", differ(whole, near), differ(near, nearer), "pan", differ(nearer, moved), "fit", differ(whole, again))
+    assert differ(whole, near) > .02 and differ(nearer, moved) > .02 and differ(whole, again) < .02
+    key("DPAD_RIGHT")
+    shows("2 of ")
+    key("4")
+    shows("1 of ")
+    key("POUND")
+    shows(name)
+    shot("viewer-6-details")
+    key("POUND")
+    path = where(name)
+    assert size_shown(pull(path)) == (1200, 900)
+    key("9")
+    until("the photo turned in its file", lambda: size_shown(pull(path)) == (900, 1200), 20)
+    time.sleep(2)
+    turned = shot("viewer-7-turned")
+    assert differ(whole, turned) > .02
+    key("7")
+    until("the photo turned back", lambda: size_shown(pull(path)) == (1200, 900), 20)
+    key("MENU")
+    time.sleep(1)
+    shot("viewer-8-menu")
+    key("BACK", "BACK")
+    assert card()[0] == name
+
+
+def crop_from(folder_section, tag):
+    home()
+    if folder_section != "Pictures":
+        go_section(folder_section)
+    name = card()[0]
+    path = where(name)
+    folder = path.rsplit("/", 1)[0]
+    before = hashlib.sha256(pull(path)).hexdigest()
+    had = set(ls(folder)) | set(ls("/sdcard/Pictures"))
+    key("8")
+    shows("Arrows: move")
+    time.sleep(1)
+    a = shot(f"crop-{tag}-1-box")
+    key("1", "1", "1", "DPAD_RIGHT", "DPAD_RIGHT")
+    time.sleep(1)
+    b = shot(f"crop-{tag}-2-smaller-moved")
+    key("DPAD_CENTER", "DPAD_LEFT", "DPAD_LEFT")
+    shows("Arrows: size")
+    c = shot(f"crop-{tag}-3-size-mode")
+    print("   the box moved:", differ(a, b), differ(b, c))
+    assert differ(a, b) > .01 and differ(b, c) > .003
+    key("POUND")
+    said = shows("Saved a copy")
+    shot(f"crop-{tag}-4-saved")
+    print("  ", said)
+    new = (set(ls(folder)) | set(ls("/sdcard/Pictures"))) - had
+    assert len(new) == 1, new
+    copy = new.pop()
+    size = size_shown(pull(f"{folder}/{copy}" if copy in ls(folder) else f"/sdcard/Pictures/{copy}"))
+    print("  ", name, "->", copy, size)
+    assert size[0] < 1200 and size[1] < 900, size
+    assert hashlib.sha256(pull(path)).hexdigest() == before, "the original changed"
+    until("the copy is selected", lambda: card()[0] == copy, 20)
+
+
+def crop_on_the_rom():
+    "crop with the keys and save a copy; the original stays the same"
+    crop_from("Pictures", "rom")
+
+
+def crop_download_plain():
+    "the same for a downloaded photo on a phone where Android guards the files"
+    allow_direct(False)
+    try:
+        crop_from("Download", "plain")
+    finally:
+        allow_direct(True)
+
+
+def edit_and_replace():
+    "turn and flip, square crop, replace the original after a question; leaving asks"
+    home()
+    go_section("Screenshots")
+    name = card()[0]
+    path = where(name)
+    choose("Edit")
+    shows("turn")
+    time.sleep(1)
+    a = shot("edit-1")
+    key("9")
+    time.sleep(1)
+    b = shot("edit-2-turned")
+    key("STAR")
+    time.sleep(1)
+    c = shot("edit-3-flipped")
+    assert differ(a, b) > .02 and differ(b, c) > .02
+    key("5")
+    time.sleep(1)
+    shot("edit-4-square")
+    key("BACK")
+    shows("Leave without saving?")
+    shot("edit-5-leave-question")
+    choose("Stay")
+    key("MENU")
+    time.sleep(1)
+    shot("edit-6-menu")
+    choose("Replace the original")
+    shows("Replace the original photo?")
+    choose("Replace")
+    shows("Replaced the original")
+    w, h = size_shown(pull(path))
+    print("  ", name, "is now", w, h)
+    assert w == h, (w, h)
+
+
+def select_share():
+    "tick several, share them to another app that can read them all"
+    home()
+    go_section("WhatsApp Images")
+    key("POUND")
+    shows("1 selected")
+    key("DPAD_RIGHT", "DPAD_CENTER")
+    shows("2 selected")
+    assert card()[3] == "ticked"
+    shot("select-1-two")
+    key("4")
+    shows("12 selected")
+    shot("select-2-section")
+    key("4")
+    shows("Select")
+    key("DPAD_CENTER", "DPAD_LEFT", "DPAD_CENTER", "DPAD_DOWN", "DPAD_CENTER")
+    shows("3 selected")
+    key("MENU")
+    time.sleep(1)
+    shot("select-3-menu")
+    key("BACK")
+    time.sleep(.5)
+    key("5")
+    shows("Share 3")
+    time.sleep(2)
+    shot("select-4-share")
+
+    def probe():
+        node = next((n for n in ui().iter("node") if text(n) == "Probe"), None)
+        if node is None:
+            adb("shell", "input", "swipe", "120", "280", "120", "120", "300")
+        return node
+    base.tap_node(until("the other app in the share list", probe, 40))
+    line = until("the shared files arrive", lambda: said_by_probe("shared"), 20)
+    assert "count 3 readable 3" in line, line
+    key("BACK")
+
+
+def said_by_probe(part):
+    lines = [l for l in adb("logcat", "-d", "-s", "PROBE:I").splitlines() if part in l]
+    if lines:
+        print("  ", lines[-1].split("PROBE", 1)[1])
+    return lines[-1] if lines else None
+
+
+def select_trash_restore():
+    "trash with a question showing the count, cancel, trash, restore, delete for good"
+    n0 = len(trashed())
+    home()
+    go_section("Download")
+    key("POUND", "DPAD_RIGHT", "DPAD_CENTER", "DPAD_RIGHT", "DPAD_CENTER")
+    shows("3 selected")
+    key("0")
+    shows("Move these 3 photos to the trash?")
+    shot("trash-1-question")
+    choose("Cancel")
+    time.sleep(2)
+    assert len(trashed()) == n0
+    shows("3 selected")
+    key("0")
+    choose("Move to trash")
+    shows("Moved 3 to the trash")
+    shot("trash-2-done")
+    assert len(trashed()) == n0 + 3, trashed()
+    key("2")
+    open_trash()
+    shows("Trash")
+    time.sleep(2)
+    shot("trash-3-trash")
+    choose("Restore")
+    shows("Restored")
+    until("one is back", lambda: len(trashed()) == n0 + 2, 15)
+    key("6")
+    shows("2 selected") if n0 == 0 else None
+    key("0")
+    shows("for good?")
+    shot("trash-4-for-good")
+    choose("Delete")
+    shows("Deleted")
+    until("gone for good", lambda: not trashed(), 15)
+
+
+def open_trash():
+    shows("Folders")
+    time.sleep(1.5)
+    shot("folders")
+    # The trash is the last row, and the selection stops there.
+    key(*["DPAD_DOWN"] * 12)
+    key("DPAD_CENTER")
+
+
+def trash_android_prompt():
+    "where Android guards the files, its own question names the count and a no changes nothing"
+    allow_direct(False)
+    try:
+        n0 = len(trashed())
+        home()
+        go_section("Download")
+        key("POUND", "DPAD_RIGHT", "DPAD_CENTER")
+        shows("2 selected")
+        key("0")
+        shows("trash?")
+        time.sleep(1.5)
+        shot("prompt-1")
+        key("BACK")
+        shows("Nothing changed")
+        assert len(trashed()) == n0
+        key("0")
+        shows("trash?")
+        time.sleep(1.5)
+        node = next(n for n in ui().iter("node") if text(n).upper() == "ALLOW")
+        base.tap_node(node)
+        shows("Moved 2 to the trash")
+        assert len(trashed()) == n0 + 2
+    finally:
+        allow_direct(True)
+
+
+def copy_and_move():
+    "copy and move several to another folder"
+    home()
+    go_section("WhatsApp Images")
+    key("POUND", "DPAD_RIGHT", "DPAD_CENTER")
+    shows("2 selected")
+    n = len(ls(DOWNLOAD))
+    m = len(ls(CHAT))
+    choose("Copy 2 to")
+    shows("Copy 2 to which folder?")
+    shot("copy-1-folders")
+    choose("Download")
+    shows("Copied 2")
+    assert len(ls(DOWNLOAD)) == n + 2 and len(ls(CHAT)) == m
+    home()
+    go_section("WhatsApp Images")
+    key("POUND", "DPAD_RIGHT", "DPAD_CENTER")
+    choose("Move 2 to")
+    shows("Move 2 to which folder?")
+    choose("Download")
+    shows("Moved 2")
+    assert len(ls(DOWNLOAD)) == n + 4 and len(ls(CHAT)) == m - 2
+
+
+def select_all():
+    "select all counts everything; Back stops selecting without leaving"
+    home()
+    key("6")
+    got = shows("selected")
+    count = int(got.split()[0])
+    print("  ", got)
+    assert count > 280, got
+    shot("select-5-all")
+    key("BACK")
+    until("no more ticks", lambda: card()[3] is None, 15)
+
+
+def video():
+    "a video plays, pauses and says why it can't be cropped"
+    home()
+    go_section("Videos")
+    assert card()[1].startswith("video"), card()
+    key("DPAD_CENTER")
+    until("the video plays", lambda: "Pause" in texts(), 30)
+    shot("video-1")
+    key("DPAD_CENTER")
+    until("the video pauses", lambda: "Play" in texts(), 30)
+    key("8")
+    shows("Videos can't be")
+    shot("video-2-no-crop")
+
+
+def ask(what, uri=None):
+    extra = ["--es", "uri", uri] if uri else []
+    adb("shell", "am", "force-stop", "dev.shomer.probe")
+    adb("shell", "am", "force-stop", PACKAGE)
+    adb("logcat", "-c", check=False)
+    adb("shell", "am", "start", "-W", "-n", "dev.shomer.probe/.Probe", "--es", "ask", what, *extra)
+    line = until("the probe asked", lambda: said_by_probe("gallery answers"), 15)
+    assert "true" in line, line
+
+
+def picking():
+    "another app picks one photo, several, or a video, and can read them"
+    for what in ("get", "pick", "pick-typed"):
+        ask(what)
+        shows("Choose one")
+        assert card()[1] == "photo"
+        if what == "get":
+            time.sleep(1.5)
+            shot("pick-1-one")
+        key("DPAD_RIGHT", "DPAD_CENTER")
+        line = until("the photo arrives", lambda: said_by_probe("picked"), 20)
+        assert "code -1 data true count 1 readable 1 types image/jpeg" in line, line
+    ask("pick-video")
+    shows("Choose one")
+    assert card()[1].startswith("video"), card()
+    key("DPAD_CENTER")
+    line = until("the video arrives", lambda: said_by_probe("picked"), 20)
+    assert "count 1 readable 1 types video/mp4" in line, line
+    ask("get-many")
+    shows("Select")
+    key("DPAD_CENTER", "DPAD_RIGHT", "DPAD_CENTER", "DPAD_RIGHT", "DPAD_CENTER")
+    shows("3 selected")
+    shows("Done")
+    shot("pick-2-several")
+    key("SOFT_LEFT")
+    line = until("the photos arrive", lambda: said_by_probe("picked"), 20)
+    assert "code -1 data true count 3 readable 3" in line, line
+    ask("get-any")
+    shows("Choose one")
+    key("BACK")
+    line = until("cancelling says so", lambda: said_by_probe("picked"), 20)
+    assert "code 0" in line, line
+
+
+def viewing():
+    "another app hands over a photo to view"
+    row = adb("shell", "content", "query", "--uri", base.STORE, "--projection", "_id:_display_name").splitlines()
+    ident = re.search(r"_id=(\d+)", next(r for r in row if "IMG_A" in r)).group(1)
+    # Started by the shell, which may read it and so may pass that on.
+    adb("shell", "am", "force-stop", PACKAGE)
+    adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", f"{base.STORE}/{ident}", "-t", "image/jpeg",
+        "--grant-read-uri-permission", "-p", PACKAGE)
+    until("the viewer", lambda: "Back" in texts(), 20)
+    time.sleep(2)
+    a = shot("view-1")
+    key("3")
+    time.sleep(1)
+    assert differ(a, shot("view-2-zoomed")) > .02
+    key("8")
+    shows("opened from another app")
+
+
+def main():
+    OUT.mkdir(exist_ok=True)
+    adb("install", "-r", "app/build/outputs/apk/debug/app-debug.apk")
+    adb("install", "-r", sys.argv[1])
+    adb("shell", "pm", "grant", PACKAGE, "android.permission.READ_EXTERNAL_STORAGE")
+    adb("shell", "rm", "-rf", "/sdcard/Pictures/ShomerE2E")
+    adb("shell", "wm", "size", "240x320")
+    adb("shell", "wm", "density", "120")
+    fixtures()
+    allow_direct(True)
+    for f in (grid_and_groups, help_page, viewer, crop_on_the_rom, crop_download_plain, edit_and_replace, select_share,
+              select_trash_restore, trash_android_prompt, copy_and_move, select_all, video, picking, viewing):
+        check(f)
+    if failures:
+        print(f"\n{len(failures)} FAILED:", *failures, sep="\n  ")
+        sys.exit(1)
+    print("\nALL PASSED")
+
+
+if __name__ == "__main__":
+    main()

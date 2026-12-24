@@ -17,4 +17,4 @@ internal fun missingGalleryItemStatus(mayBeLimited: Boolean): String =
     if (mayBeLimited) "This photo or video isn't in the loaded list" else "This photo or video is gone"
 
 internal fun galleryEndStatus(mayBeLimited: Boolean): String =
-    if (mayBeLimited) "end of the loaded list" else "this is the oldest"
+    if (mayBeLimited) "The end of the loaded list" else "This is the last one"

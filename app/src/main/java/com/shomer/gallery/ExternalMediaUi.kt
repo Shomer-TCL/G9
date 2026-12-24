@@ -11,7 +11,7 @@ internal inline fun <T> readOptionalMetadata(
     null
 }
 
-internal enum class ShareLaunch { OPENED, NO_HANDLER, DENIED }
+internal enum class ShareLaunch { OPENED, NO_HANDLER, DENIED, TOO_MANY }
 
 internal inline fun launchShare(
     isNoHandler: (RuntimeException) -> Boolean,

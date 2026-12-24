@@ -26,5 +26,5 @@ internal fun viewerStep(
     if (index !in 0 until count) return
     val target = index + direction
     if (target in 0 until count) showAt(target)
-    else showBoundary(if (direction < 0) "this is the newest" else galleryEndStatus(mayBeLimited))
+    else showBoundary(if (direction < 0) "This is the first one" else galleryEndStatus(mayBeLimited))
 }

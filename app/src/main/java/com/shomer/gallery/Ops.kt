@@ -14,7 +14,6 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import com.shomer.gallery.dpad.OkHold
 import com.shomer.gallery.dpad.isOk
 import dev.g9.kit.GalleryItem
@@ -22,6 +21,7 @@ import dev.g9.kit.GalleryStore
 import life.furrer.nine.core.ui.MenuItem
 import life.furrer.nine.core.ui.MenuSheet
 import life.furrer.nine.core.ui.Palette
+import life.furrer.nine.core.ui.SoftKeyBar
 import life.furrer.nine.core.ui.dp
 
 /** Runs [work] off the main thread, then [done] with its answer back on it. */
@@ -30,7 +30,7 @@ fun Activity.inBackground(work: () -> String?, done: (String?) -> Unit) {
         val answer = try {
             work()
         } catch (e: Exception) {
-            "failed: ${e.javaClass.simpleName}"
+            MediaOps.reason(e)
         }
         runOnUiThread { if (!isDestroyed) done(answer) }
     }.start()
@@ -64,20 +64,20 @@ class FileMenu(
         operation: (GalleryItem) -> String?,
     ) {
         val many = items.size > 1
-        val okText = if (many) "$successVerb ${items.size}" else successVerb
-        run(okText, needsYes, showBatchError = many) {
+        val okText = (if (many) "$successVerb ${items.size}" else successVerb).replaceFirstChar(Char::uppercase)
+        run(okText, needsYes) {
             batchTransferFailure(items, successVerb, operation)
         }
     }
 
     fun rename(item: GalleryItem) {
         renameBox.open(MediaOps.baseName(item.displayName)) { name ->
-            run("renamed", listOf(item)) { MediaOps.rename(activity, item, name) }
+            run("Renamed", listOf(item)) { MediaOps.rename(activity, item, name) }
         }
     }
 
     fun rotate(item: GalleryItem, clockwise: Boolean, after: () -> Unit = {}) =
-        run(if (clockwise) "turned right" else "turned left", listOf(item), after) { MediaOps.rotate(activity, item, clockwise) }
+        run(if (clockwise) "Turned right" else "Turned left", listOf(item), after) { MediaOps.rotate(activity, item, clockwise) }
 
     fun wallpaper(item: GalleryItem) {
         menuSheet.show(
@@ -91,8 +91,8 @@ class FileMenu(
     }
 
     private fun setWall(item: GalleryItem, which: Int) {
-        say("setting the wallpaper…")
-        activity.inBackground({ MediaOps.setWallpaper(activity, item, which) }) { say(it ?: "wallpaper set") }
+        say("Setting the wallpaper…")
+        activity.inBackground({ MediaOps.setWallpaper(activity, item, which) }) { say(it ?: "Wallpaper set") }
     }
 
     private val folderRequests = FolderPickerRequests()
@@ -120,7 +120,7 @@ class FileMenu(
                 val paths = result.getOrNull()
                 if (paths.isNullOrEmpty()) {
                     folderRequests.cancel()
-                    say(if (paths == null) "couldn't load folders" else "no folders found")
+                    say(if (paths == null) "Couldn't load the folders" else "No folders found")
                     return@runOnUiThread
                 }
                 val count = if (items.size == 1) "" else " ${items.size}"
@@ -141,26 +141,20 @@ class FileMenu(
         okText: String,
         needsYes: List<GalleryItem>?,
         after: () -> Unit = {},
-        showBatchError: Boolean = false,
         work: () -> String?,
     ) {
         val go = {
-            say("working…")
+            say("Working…")
             activity.inBackground(work) { answer ->
                 say(answer ?: okText)
                 changed()
-                if (answer == null) {
-                    after()
-                } else if (showBatchError && !activity.isFinishing && activity.hasWindowFocus()) {
-                    // A refreshed list can replace the hint, and the user can turn this hint bar off.
-                    Toast.makeText(activity, answer, Toast.LENGTH_LONG).show()
-                }
+                if (answer == null) after()
             }
         }
         if (needsYes == null) {
             go()
-        } else if (!Actions.requestWrite(activity, writeApproval, needsYes.map(GalleryStore::contentUri), go)) {
-            say("Android refused the request")
+        } else if (!Actions.requestWrite(activity, writeApproval, needsYes.map(GalleryStore::contentUri), onNo = { say("Not changed: you didn't allow it") }, onYes = go)) {
+            say("Android refused the request; nothing changed")
         }
     }
 }
@@ -217,12 +211,7 @@ class RenameBox(context: Context) : FrameLayout(context) {
                 setTextColor(Palette.GRAY_MUTED)
             })
             addView(field, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(TextView(context).apply {
-                text = "ok save · menu ‹ soft key · cancel › · back deletes a letter"
-                textSize = 12f
-                setTextColor(Palette.GRAY_DIM)
-                setPadding(0, dp(8), 0, 0)
-            })
+            addView(SoftKeyBar(context).apply { set("Menu", "Save", "Cancel") })
         }
         addView(column, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP))
     }

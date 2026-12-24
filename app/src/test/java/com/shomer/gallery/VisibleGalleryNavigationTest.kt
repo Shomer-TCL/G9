@@ -42,11 +42,11 @@ class VisibleGalleryNavigationTest {
     }
 
     @Test fun aSaturatedListReportsOnlyWhatWasLoaded() {
-        assertEquals("this is the oldest", galleryEndStatus(galleryMayBeLimited(4999, 5000)))
-        assertEquals("end of the loaded list", galleryEndStatus(galleryMayBeLimited(5000, 5000)))
+        assertEquals("This is the last one", galleryEndStatus(galleryMayBeLimited(4999, 5000)))
+        assertEquals("The end of the loaded list", galleryEndStatus(galleryMayBeLimited(5000, 5000)))
         assertEquals("This photo or video is gone", missingGalleryItemStatus(galleryMayBeLimited(0, 5000)))
         assertEquals("This photo or video isn't in the loaded list", missingGalleryItemStatus(galleryMayBeLimited(5000, 5000)))
-        assertEquals("end of the loaded list", galleryEndStatus(galleryMayBeLimited(50000, 50000)))
+        assertEquals("The end of the loaded list", galleryEndStatus(galleryMayBeLimited(50000, 50000)))
         assertEquals("5000 photos shown", galleryShownCount("5000 photos", galleryMayBeLimited(5000, 5000)))
         assertEquals("3 photos", galleryShownCount("3 photos", galleryMayBeLimited(3, 5000)))
     }

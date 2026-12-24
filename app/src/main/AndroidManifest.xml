@@ -3,7 +3,7 @@
     <!-- Reading photos and videos. Android 13+ asks per kind; Android 14 also lets the user allow
          only some of them. Android 10-12 use the older storage permission. On Android 11+ moving
          to the trash, renaming, moving, rotating and deleting need no write permission: Android
-         asks the user each time. Android 10 has no such prompt, so there G9 asks once for the
+         asks the user each time. Android 10 has no such prompt, so there it asks once for the
          old write permission (legacy storage) and changes files directly. -->
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
@@ -27,7 +27,7 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:requestLegacyExternalStorage="true">
 
-        <!-- The launcher entry: every photo and video, newest first. Also the phone's "gallery"
+        <!-- The launcher entry: every photo and video as cards. Also the phone's "gallery"
              for apps that ask Android to open one. -->
         <activity
             android:name=".BrowseActivity"
@@ -42,6 +42,29 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.APP_GALLERY" />
+            </intent-filter>
+        </activity>
+
+        <!-- The same cards for another app that asks for a photo or video, one or several (a
+             message to attach it to, a contact picture). -->
+        <activity
+            android:name=".PickActivity"
+            android:exported="true"
+            android:windowSoftInputMode="stateAlwaysHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.GET_CONTENT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.OPENABLE" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.PICK" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="vnd.android.cursor.dir/image" />
+                <data android:mimeType="vnd.android.cursor.dir/video" />
             </intent-filter>
         </activity>
 

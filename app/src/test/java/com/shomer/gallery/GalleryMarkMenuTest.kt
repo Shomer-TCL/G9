@@ -55,4 +55,45 @@ class GalleryMarkMenuTest {
         assertTrue(setGalleryMark(marks, current, 1, marked = false))
         assertFalse(marks.isMarked(1))
     }
+
+    @Test
+    fun aSectionIsWhatStandsBetweenItsHeaders() {
+        val rows = listOf(GalleryRow.DayHeader("Pictures"), row(3), row(2), GalleryRow.DayHeader("Videos"), row(9))
+        assertEquals(listOf(3L, 2L), gallerySection(rows, 2))
+        assertEquals(listOf(9L), gallerySection(rows, 9))
+        assertEquals(emptyList<Long>(), gallerySection(rows, 77))
+        assertEquals(listOf(5L, 6L), gallerySection(listOf(row(5), row(6)), 6))
+    }
+
+    @Test
+    fun tickingASetFillsItFirstAndEmptiesItOnlyWhenFull() {
+        val marks = GalleryMarks()
+        marks.toggle(2)
+        assertTrue(toggleGalleryMarks(marks, listOf(1, 2, 3)))
+        assertEquals(3, marks.size)
+        assertTrue(toggleGalleryMarks(marks, listOf(1, 2)))
+        assertEquals(1, marks.size)
+        assertTrue(marks.isMarked(3))
+    }
+
+    @Test
+    fun tickingMoreThanThereIsRoomForSaysSo() {
+        val marks = GalleryMarks(2)
+        assertFalse(toggleGalleryMarks(marks, listOf(1, 2, 3)))
+        assertEquals(2, marks.size)
+    }
+
+    @Test
+    fun questionsAndNewsCarryTheCount() {
+        val photo = row(1).item
+        val video = photo.copy(id = 2, isVideo = true)
+        assertEquals("this photo", countText(listOf(photo)))
+        assertEquals("these 2 items", countText(listOf(photo, video)))
+        assertEquals("these 2 videos", countText(listOf(video, video)))
+        assertEquals("Moved 5 to the trash", changedText(Actions.REQUEST_TRASH, 5, 0))
+        assertEquals("Moved to the trash", changedText(Actions.REQUEST_TRASH, 1, 0))
+        assertEquals("Moved 3 of 5 to the trash; Android wouldn't move the rest", changedText(Actions.REQUEST_TRASH, 5, 2))
+        assertEquals("Android wouldn't delete it", changedText(Actions.REQUEST_DELETE, 1, 1))
+        assertEquals("Android wouldn't restore any of the 4", changedText(Actions.REQUEST_RESTORE, 4, 4))
+    }
 }

@@ -18,9 +18,9 @@ class G9Application : Application() {
 }
 
 private val g9App = NineApp(
-    id = "g9",
-    name = "G9",
-    tagline = "Gallery on 9 keys",
+    id = "g9", // names the settings backup; older backups must still load
+    name = "Gallery",
+    tagline = "Photos and videos on 9 keys",
     settingsActivity = SettingsActivity::class.java,
     websiteUrl = "https://github.com/Shomer-TCL/G9",
     sourceUrl = "https://github.com/Shomer-TCL/G9",
@@ -28,40 +28,75 @@ private val g9App = NineApp(
     surfaces = listOf(
         NineSurface(
             id = "",
-            name = "G9",
+            name = "Gallery",
             introText = """
-                G9 ("Gallery on 9 keys") shows the photos and videos on a keypad phone with no
-                touchscreen: one column on a light background (a dark look is in
-                Settings), one menu, and a hint bar at the bottom. This
-                build (Shomer build) runs on Android 10 and up and has no number-key shortcuts.
+                Gallery shows the photos and videos on this phone as cards, three across. Based on
+                G9 ("Gallery on 9 keys").
 
-                Only three things need keys: the D-pad moves (Left and Right jump a whole
-                day in a list), OK opens, and the right soft key (or Back) goes back. Everything else is in the menu under the left soft key:
-                marking, share, trash or delete, folders, rotate, edit (crop and flip), set as
-                wallpaper, rename, copy, move, slideshow, zoom and settings.
+                The arrows move, OK opens, the left soft key is the menu and the right one goes
+                back. The names above the soft keys say what they do on each screen. Everything
+                is in the menu; the number keys are shortcuts to the same things.
 
-                Home shows up to the newest 5,000 photos and videos Android lets G9 see,
-                grouped by day. Use Folders to browse a particular folder. In full screen,
-                the D-pad steps to the previous or next item; zoomed in, it pans.
-                OK plays or pauses a video and opens the menu on a photo.
+                Cards are grouped by type (pictures, videos, screenshots and other folders), day,
+                week or month, or not at all. Press * to change it; it is remembered.
 
-                On Android 11 and up, Android asks before G9 changes or trashes a file, unless
-                the phone lets G9 do that itself (then G9 asks only before deleting for good),
-                and the trash keeps things for 30 days. Android 10 has no trash: "Delete"
-                there removes the file for good after G9 asks.
+                To choose several, hold OK or press #, then OK ticks or unticks a card. Share them,
+                move them to the trash, or copy or move them to another folder.
+
+                Cropping, turning and flipping make a new copy and leave the original alone,
+                unless you choose to replace it.
+
+                The trash keeps things for 30 days (Android 11 and up). You are always asked
+                before something is trashed or deleted.
+
+                Up to the newest 5,000 photos and videos show here. Folders shows each folder.
             """.trimIndent(),
             keyMap = listOf(
                 KeyHelp("— Everywhere —", ""),
-                KeyHelp("Left soft key", "Open the menu: every action is there."),
-                KeyHelp("Right soft key / Back", "Go back (close the menu first)."),
-                KeyHelp("— List —", ""),
-                KeyHelp("Up / Down", "Move the selection."),
-                KeyHelp("OK", "Open full screen."),
-                KeyHelp("Back", "Clear the marks; with none, go back."),
+                KeyHelp("Left soft key", "Menu."),
+                KeyHelp("Right soft key / Back", "Go back."),
+                KeyHelp("— Cards —", ""),
+                KeyHelp("Arrows", "Move."),
+                KeyHelp("OK", "Open. Hold: select several."),
+                KeyHelp("1 / 3", "Previous / next section."),
+                KeyHelp("7 / 9", "Page up / down."),
+                KeyHelp("*", "Group by type, day, week, month, none."),
+                KeyHelp("#", "Select several."),
+                KeyHelp("4", "Select this section."),
+                KeyHelp("6", "Select all."),
+                KeyHelp("5", "Share."),
+                KeyHelp("0", "Move to trash."),
+                KeyHelp("8", "Crop."),
+                KeyHelp("2", "Folders and trash."),
+                KeyHelp("— Selecting —", ""),
+                KeyHelp("OK / #", "Tick or untick. Hold OK: menu."),
+                KeyHelp("4 / 6", "Tick the section / all; again to untick."),
+                KeyHelp("5 / 0", "Share / trash the ticked ones."),
+                KeyHelp("Back", "Stop selecting."),
                 KeyHelp("— Full screen —", ""),
-                KeyHelp("D-pad", "Previous/next photo or video; zoomed in, pan."),
-                KeyHelp("OK", "Video: pause/play. Photo: open the menu."),
-                KeyHelp("Back", "Zoom out, or back to the list. Any key stops a slideshow."),
+                KeyHelp("Arrows", "Previous / next; zoomed in, move around."),
+                KeyHelp("4 / 6", "Previous / next, also when zoomed in."),
+                KeyHelp("OK", "Photo: menu. Video: play or pause."),
+                KeyHelp("3 / 1", "Zoom in / out."),
+                KeyHelp("2", "Fit the screen."),
+                KeyHelp("7 / 9", "Turn left / right."),
+                KeyHelp("8", "Crop."),
+                KeyHelp("5", "Share."),
+                KeyHelp("0", "Move to trash."),
+                KeyHelp("#", "Details."),
+                KeyHelp("*", "Slideshow; any key stops it."),
+                KeyHelp("— Crop and edit —", ""),
+                KeyHelp("Arrows", "Move or size the box. No box: turn, flip."),
+                KeyHelp("OK", "Switch between move and size. Hold: menu."),
+                KeyHelp("3 / 1", "Bigger / smaller box."),
+                KeyHelp("6 / 4", "Wider / narrower."),
+                KeyHelp("2 / 8", "Taller / shorter."),
+                KeyHelp("5", "Shape: free, square, 4:3 and so on."),
+                KeyHelp("7 / 9", "Turn left / right."),
+                KeyHelp("*", "Flip."),
+                KeyHelp("0", "Crop box on / off."),
+                KeyHelp("#", "Save a copy."),
+                KeyHelp("Back", "Cancel."),
             ),
         ),
     ),

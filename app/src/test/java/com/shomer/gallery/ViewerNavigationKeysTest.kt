@@ -26,7 +26,7 @@ class ViewerNavigationKeysTest {
         move(2, 1, false)
         repeat(2) { move(2, 1, true) }
         move(1, 1, true)
-        assertEquals(listOf("this is the newest", "this is the newest", "this is the oldest",
-            "end of the loaded list", "end of the loaded list", "position 2"), effects)
+        assertEquals(listOf("This is the first one", "This is the first one", "This is the last one",
+            "The end of the loaded list", "The end of the loaded list", "position 2"), effects)
     }
 }

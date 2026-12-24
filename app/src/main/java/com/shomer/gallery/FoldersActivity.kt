@@ -167,7 +167,7 @@ class FoldersActivity : NineActivity() {
                 addView(menuSheet, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             },
         )
-        hintBar.setText("ok open · menu ‹ soft key · back ›")
+        hintBar.setSoftKeys("Menu", "Open", "Back")
     }
 
     override fun onResume() {
@@ -283,8 +283,9 @@ class FoldersActivity : NineActivity() {
         rows.getOrNull(rowListView.selectedIndex)?.let { row -> items += MenuItem("Open") { open(row) } }
         items += MenuItem("All photos and videos") { finish() }
         if (GalleryStore.hasPartialAccess(this)) {
-            items += MenuItem("Choose which photos G9 sees") { requestPermissions(GalleryStore.PERMISSIONS, 300) }
+            items += MenuItem("Choose which photos Gallery sees") { requestPermissions(GalleryStore.PERMISSIONS, 300) }
         }
+        items += MenuItem("Shortcuts") { openShortcuts() }
         items += MenuItem("Settings") { openNineSettings() }
         menuSheet.show(items)
     }

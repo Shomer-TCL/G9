@@ -32,31 +32,48 @@ object Actions {
     val HAS_TRASH get() = dev.g9.kit.GalleryStore.HAS_TRASH
 
     /** Gets the user's yes to change [uris] (Android 11+: Android's own "allow G9 to modify"
-     *  prompt), then runs [onYes]. On Android 10, or when [canWriteDirect], G9 already holds
+     *  prompt), then runs [onYes], or [onNo] when the user says no. On Android 10, or when [canWriteDirect], G9 already holds
      *  write access and runs it at once. The activity passes its results on through [onWriteResult]. If Android recreates
      *  the activity while the prompt is up, the change is dropped and has to be chosen again. */
-    fun requestWrite(activity: Activity, approval: WriteApproval, uris: List<Uri>, onYes: () -> Unit): Boolean {
+    fun requestWrite(activity: Activity, approval: WriteApproval, uris: List<Uri>, onNo: () -> Unit, onYes: () -> Unit): Boolean {
         if (activity.isDestroyed || activity.isFinishing) return false
         if (!HAS_TRASH || canWriteDirect(activity)) {
             onYes()
             return true
         }
-        if (!approval.begin(onYes)) return false
+        if (!approval.begin(onNo, onYes)) return false
         return launch(activity, REQUEST_WRITE) {
             MediaStore.createWriteRequest(activity.contentResolver, uris).intentSender
-        }.also { if (!it) approval.complete(false) }
+        }.also { if (!it) approval.cancel() }
     }
 
     /** @return true if [requestCode] was a write request (whatever the answer). */
     fun onWriteResult(activity: Activity, approval: WriteApproval, requestCode: Int, resultCode: Int): Boolean {
         if (requestCode != REQUEST_WRITE) return false
-        approval.complete(resultCode == Activity.RESULT_OK && !activity.isDestroyed && !activity.isFinishing)
+        if (activity.isDestroyed || activity.isFinishing) approval.cancel() else approval.complete(resultCode == Activity.RESULT_OK)
         return true
     }
+
+    /** A longer list doesn't fit in what Android passes between apps. */
+    const val MAX_SHARE = 500
+
+    /** What to tell the user about a share that didn't open; null when it did. */
+    internal fun shareProblem(result: ShareLaunch): String? = when (result) {
+        ShareLaunch.OPENED -> null
+        ShareLaunch.NO_HANDLER -> "No app on this phone can take this"
+        ShareLaunch.DENIED -> "Android didn't allow sharing this"
+        ShareLaunch.TOO_MANY -> "Share $MAX_SHARE or fewer at a time"
+    }
+
+    /** How many of the last [requestTrash] or [requestDelete] Android would not do at all, for
+     *  the message on its RESULT_CANCELED; 0 when the user just said no. */
+    var notDone = 0
+        private set
 
     /** Opens the share sheet with the existing URI read grants; does not imply delivery. */
     internal fun share(activity: Activity, uris: List<Uri>, mimeTypes: List<String>): ShareLaunch {
         if (uris.isEmpty()) return ShareLaunch.NO_HANDLER
+        if (uris.size > MAX_SHARE) return ShareLaunch.TOO_MANY
         val type = shareType(mimeTypes)
         val send = if (uris.size == 1) {
             Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.first())
@@ -137,6 +154,7 @@ object Actions {
         change: (Uri) -> Boolean,
         fallback: (List<Uri>) -> Boolean,
     ): Boolean {
+        notDone = 0
         val result = try {
             activity.createPendingResult(requestCode, Intent(), PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE)
         } catch (e: Exception) {
@@ -147,7 +165,7 @@ object Actions {
             val refused = refusedBy(uris) { uri ->
                 try {
                     change(uri)
-                } catch (e: SecurityException) {
+                } catch (e: Exception) {
                     Log.w("G9", "direct $requestCode refused", e)
                     false
                 }
@@ -163,6 +181,7 @@ object Actions {
                     result.cancel()
                 } else {
                     // Neither way went through for these: the screen still reloads what did change.
+                    notDone = refused.size
                     Log.w("G9", "direct $requestCode: ${refused.size} of ${uris.size} not done")
                     try {
                         result.send(Activity.RESULT_CANCELED)
@@ -179,6 +198,7 @@ object Actions {
     internal fun <T> refusedBy(uris: List<T>, change: (T) -> Boolean): List<T> = uris.filterNot(change)
 
     private fun launch(activity: Activity, requestCode: Int, sender: () -> IntentSender): Boolean = try {
+        notDone = 0
         activity.startIntentSenderForResult(sender(), requestCode, null, 0, 0, 0)
         true
     } catch (e: Exception) {

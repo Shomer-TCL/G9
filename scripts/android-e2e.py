@@ -134,7 +134,7 @@ def main():
     adb("logcat", "-c")
     launch(PACKAGE + "/.BrowseActivity")
     until("Gallery home ready to open media",
-          lambda: any("ok open" in text(n) for n in ui().iter("node")))
+          lambda: text_visible("Open"))
     key("DPAD_CENTER")
 
     def viewing():

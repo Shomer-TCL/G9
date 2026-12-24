@@ -14,58 +14,63 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.shomer.gallery.dpad.OkHold
 import com.shomer.gallery.dpad.isOk
+import dev.g9.kit.GRID_COLUMNS
+import dev.g9.kit.GalleryGroup
+import dev.g9.kit.MediaGridView
+import dev.g9.kit.buildGroupedRows
+import dev.g9.kit.cardThumbnail
 import dev.g9.kit.GalleryItem
 import dev.g9.kit.GalleryRead
 import dev.g9.kit.GalleryMarks
 import dev.g9.kit.GalleryRow
 import dev.g9.kit.GalleryStore
-import dev.g9.kit.THUMB_DP
-import dev.g9.kit.THUMB_HEADER_HEIGHT_DP
-import dev.g9.kit.THUMB_ROW_HEIGHT_DP
-import dev.g9.kit.ThumbRowView
 import dev.g9.kit.ThumbnailLoader
-import dev.g9.kit.buildGalleryRows
-import dev.g9.kit.galleryCount
-import dev.g9.kit.galleryDayJump
-import dev.g9.kit.galleryMeta
-import dev.g9.kit.galleryTitle
 import java.time.LocalDate
 import life.furrer.nine.core.settings.openNineSettings
-import life.furrer.nine.core.ui.Dimens
 import life.furrer.nine.core.ui.HintBar
 import life.furrer.nine.core.ui.MenuItem
 import life.furrer.nine.core.ui.MenuSheet
 import life.furrer.nine.core.ui.NineActivity
 import life.furrer.nine.core.ui.Palette
 import life.furrer.nine.core.ui.PermissionScreen
-import life.furrer.nine.core.ui.RowBinder
-import life.furrer.nine.core.ui.RowListView
 import life.furrer.nine.core.ui.dp
 import life.furrer.nine.core.util.ProviderWatcher
 import life.furrer.nine.core.util.Reloader
 
-private const val REQUEST_MEDIA = 300
 
-/** A list of photos and videos — all of them (the launcher entry), one folder, or the trash —
- *  newest first under day headers, one row each with its thumbnail. It follows MediaStore live:
- *  a photo just taken, or one a messenger saved, shows up without leaving the screen. */
-class BrowseActivity : NineActivity() {
+private const val CARD_GAP_DP = 4
+private const val CARD_CORNER_DP = 8
+
+/** Photos and videos as cards — all of them (the launcher entry), one folder, or the trash — in
+ *  sections by type, day, week or month. Several can be ticked and then shared, trashed, copied or
+ *  moved together. It follows MediaStore live: a photo just taken, or one a messenger saved, shows
+ *  up without leaving the screen. [PickActivity] is the same screen choosing for another app. */
+open class BrowseActivity : NineActivity() {
     private val writeApproval = WriteApproval()
 
+    /** What another app wants picked; null when this is just the gallery. */
+    private val pick: PickRequest? by lazy { if (this is PickActivity) PickRequest.from(intent) else null }
+
     private lateinit var scope: Scope
+    private lateinit var group: GalleryGroup
+    private var items: List<GalleryItem> = emptyList()
     private var rows: List<GalleryRow> = emptyList()
     private var byId: Map<Long, GalleryItem> = emptyMap()
-    private val marks = GalleryMarks()
+    private val marks by lazy { if (pick == null) GalleryMarks() else GalleryMarks(Actions.MAX_SHARE) }
+    /** Picking several: OK ticks a card instead of opening it. */
+    private var selecting = false
     private var loaded = false
     private var readUnavailable = false
     private var mayBeLimited = false
+    /** How many the last trash, restore or delete was asked to do. */
+    private var asked = 0
     /** The item to land on after the next load: the one the viewer was showing when it closed. */
     private val viewerReturn = ViewerReturnSelection()
 
     private lateinit var title: TextView
     private lateinit var subtitle: TextView
     private lateinit var status: TextView
-    private lateinit var rowListView: RowListView
+    private lateinit var gridView: MediaGridView
     private lateinit var hintBar: HintBar
     private lateinit var menuSheet: MenuSheet
     private lateinit var permissionScreen: PermissionScreen
@@ -78,30 +83,15 @@ class BrowseActivity : NineActivity() {
 
     private val reloader = Reloader(background = { scope.load(applicationContext) }, onResult = ::onLoaded)
 
-    private val binder = object : RowBinder {
-        override fun rowCount(): Int = rows.size
-        override fun createRowView(context: Context): View = ThumbRowView(context)
-        override fun bind(view: View, index: Int, selected: Boolean) {
-            val rowView = view as ThumbRowView
-            when (val row = rows[index]) {
-                is GalleryRow.DayHeader -> rowView.bindHeader(row.label)
-                is GalleryRow.Item -> rowView.bindRow(
-                    galleryTitle(row.item),
-                    meta(row.item),
-                    selected,
-                    marks.isMarked(row.item.id),
-                    thumbs.get(row.item),
-                )
-            }
-        }
-        override fun rowHeight(index: Int): Int = if (rows[index] is GalleryRow.DayHeader) THUMB_HEADER_HEIGHT_DP else THUMB_ROW_HEIGHT_DP
-        override fun isSelectable(index: Int): Boolean = rows[index].isSelectable()
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         scope = Scope.from(intent)
-        thumbs = ThumbnailLoader(this, dp(THUMB_DP)) { rowListView.notifyDataChanged() }
+        group = Prefs.group(this)
+        selecting = pick?.multiple == true
+        val gap = dp(CARD_GAP_DP)
+        val cardSide = (resources.displayMetrics.widthPixels - gap) / GRID_COLUMNS - gap
+        val corner = dp(CARD_CORNER_DP).toFloat()
+        thumbs = ThumbnailLoader(this, cardSide, cacheSize = THUMBS_KEPT, windowRows = THUMBS_NEAR) { gridView.refresh() }
         watcher = ProviderWatcher(this, GalleryStore.CHANGES) { reloader.request() }
 
         title = TextView(this).apply {
@@ -109,18 +99,26 @@ class BrowseActivity : NineActivity() {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Palette.WHITE)
-            setPadding(dp(Dimens.SIDE_PADDING_DP), dp(10), dp(Dimens.SIDE_PADDING_DP), 0)
-            text = scope.title
         }
         subtitle = TextView(this).apply {
-            textSize = 12f
+            textSize = 14f
             maxLines = 1
             setTextColor(Palette.GRAY_MUTED)
-            setPadding(dp(Dimens.SIDE_PADDING_DP), 0, dp(Dimens.SIDE_PADDING_DP), dp(6))
+            setPadding(dp(8), 0, 0, 0)
         }
-        rowListView = RowListView(this).apply { setBinder(binder) }
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(subtitle)
+        }
+        gridView = MediaGridView(this).apply {
+            thumbnail = { item -> thumbs.get(item) { cardThumbnail(it, cardSide, corner) } }
+            isMarked = marks::isMarked
+        }
         status = TextView(this).apply {
-            textSize = 14f
+            textSize = 16f
             gravity = Gravity.CENTER
             setTextColor(Palette.GRAY_DIM)
             text = "Loading…"
@@ -130,24 +128,23 @@ class BrowseActivity : NineActivity() {
         renameBox = RenameBox(this)
         fileMenu = FileMenu(
             this, writeApproval, menuSheet, renameBox,
-            say = { hintBar.setText(it) }, currentIds = { chosen().map { it.id } },
+            say = hintBar::say, currentIds = { chosen().map { it.id } },
         ) {
-            marks.clear()
+            stopSelecting()
             reloader.request()
         }
         permissionScreen = PermissionScreen(this).apply {
             onGrant = { requestPermissions(GalleryStore.PERMISSIONS, REQUEST_MEDIA) }
             onLeave = { finish() }
         }
-        val listArea = FrameLayout(this).apply {
-            addView(rowListView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val gridArea = FrameLayout(this).apply {
+            addView(gridView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(status, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(title)
-            addView(subtitle)
-            addView(listArea, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(heading)
+            addView(gridArea, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             addView(hintBar)
         }
         setContentView(
@@ -170,6 +167,8 @@ class BrowseActivity : NineActivity() {
             return
         }
         permissionScreen.hide()
+        // Changed in Settings, or in a folder opened from here.
+        if (group != Prefs.group(this)) regroup(Prefs.group(this))
         watcher.start()
         reloader.request()
     }
@@ -197,29 +196,26 @@ class BrowseActivity : NineActivity() {
         thumbs.close()
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        // onResume follows the permission dialog and loads if access was granted.
-    }
-
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (Actions.onWriteResult(this, writeApproval, requestCode, resultCode)) return
         when (requestCode) {
             Actions.REQUEST_TRASH, Actions.REQUEST_RESTORE, Actions.REQUEST_DELETE -> {
-                if (resultCode == RESULT_OK) {
-                    marks.clear()
-                    hintBar.setText(
-                        when (requestCode) {
-                            Actions.REQUEST_TRASH -> "moved to the trash"
-                            Actions.REQUEST_RESTORE -> "restored"
-                            else -> "deleted"
-                        },
-                    )
+                val failed = Actions.notDone
+                if (resultCode == RESULT_OK || failed > 0) {
+                    stopSelecting()
+                    hintBar.say(changedText(requestCode, asked, failed))
+                } else {
+                    hintBar.say("Nothing changed: you didn't allow it")
                 }
                 reloader.request()
             }
             REQUEST_VIEWER -> viewerReturn.set(data?.getLongExtra(ViewerActivity.RESULT_ITEM_ID, 0L))
+            REQUEST_EDIT -> if (resultCode == RESULT_OK) {
+                hintBar.say(data?.getStringExtra(EditActivity.RESULT_SAID) ?: "Saved")
+                viewerReturn.set(data?.getLongExtra(EditActivity.RESULT_ID, 0L))
+                reloader.request()
+            }
         }
     }
 
@@ -235,14 +231,15 @@ class BrowseActivity : NineActivity() {
         menuSheet.hide()
         if (renameBox.isOpen) renameBox.close()
         writeApproval.complete(false)
+        items = emptyList()
         rows = emptyList()
         byId = emptyMap()
-        marks.clear()
+        stopSelecting()
         thumbs.rowOf = emptyMap()
         thumbs.clear()
         loaded = unavailable
         readUnavailable = unavailable
-        rowListView.notifyDataChanged()
+        gridView.show(rows, -1)
         render()
     }
 
@@ -253,64 +250,92 @@ class BrowseActivity : NineActivity() {
             showAccessRequired()
             return
         }
-        val items = result.itemsIfAllowed(hasAccess)
-        if (items == null) {
+        val read = result.itemsIfAllowed(hasAccess)
+        if (read == null) {
             clearGallery(unavailable = true)
             return
         }
-        if (readUnavailable) loaded = false
         readUnavailable = false
-        val oldSelection = selectedItem()?.id
-        mayBeLimited = galleryMayBeLimited(items.size, scope.queryLimit)
-        rows = buildGalleryRows(items, LocalDate.now())
+        mayBeLimited = galleryMayBeLimited(read.size, scope.queryLimit)
+        items = pick?.let { wanted -> read.filter { wanted.accepts(it.mimeType) } } ?: read
         byId = items.associateBy { it.id }
         marks.retainAll(byId.keys)
-        val rowOf = rows.withIndex().mapNotNull { (i, row) -> (row as? GalleryRow.Item)?.let { it.item.id to i } }.toMap()
-        thumbs.rowOf = rowOf
-        val firstLoad = !loaded
-        loaded = true
-        rowListView.notifyDataChanged()
-        val keep = viewerReturn.resolve(reloader.isStale, oldSelection, rowOf.keys)
-        val keepRow = keep?.let { rowOf[it] }
-        when {
-            keepRow != null -> rowListView.setSelectedIndex(keepRow)
-            firstLoad -> rowListView.selectFirstSelectable()
-        }
+        val oldSelection = selectedItem()?.id
+        layOut(viewerReturn.resolve(reloader.isStale, oldSelection, byId.keys))
         if (oldSelection != selectedItem()?.id) okHold.cancel()
+        loaded = true
         render()
     }
 
-    private fun meta(item: GalleryItem): String =
-        if (scope == Scope.Trash) "${trashExpiry(item.expiresAtMs, System.currentTimeMillis())} · ${galleryMeta(item)}" else galleryMeta(item)
+    /** Puts the cards in their sections and lands on [keep]; when that is gone, near where the
+     *  selection was. */
+    private fun layOut(keep: Long?) {
+        val before = gridView.selectedIndex
+        rows = buildGroupedRows(items, group, LocalDate.now())
+        val rowOf = HashMap<Long, Int>(items.size * 2)
+        rows.forEachIndexed { i, row -> if (row is GalleryRow.Item) rowOf[row.item.id] = i }
+        thumbs.rowOf = rowOf
+        val target = keep?.let { rowOf[it] }
+            ?: (before.coerceAtMost(rows.lastIndex) downTo 0).firstOrNull { rows[it] is GalleryRow.Item }
+            ?: -1
+        thumbs.focusRow = target.coerceAtLeast(0)
+        gridView.show(rows, target)
+        thumbs.focusRow = gridView.selectedIndex
+    }
 
-    private fun selectedItem(): GalleryItem? = (rows.getOrNull(rowListView.selectedIndex) as? GalleryRow.Item)?.item
+    private fun regroup(next: GalleryGroup) {
+        group = next
+        layOut(selectedItem()?.id)
+        render()
+    }
 
-    /** The marked ones if any, else the selected one. */
+    private fun setGroup(next: GalleryGroup) {
+        Prefs.setGroup(this, next)
+        regroup(next)
+        hintBar.say(if (next == GalleryGroup.NONE) "Not grouped" else "Grouped by ${next.label.lowercase()}")
+    }
+
+    private fun selectedItem(): GalleryItem? = gridView.grid.item(gridView.selectedIndex)
+
+    /** The ticked ones while picking several, else the selected one. */
     private fun chosen(): List<GalleryItem> =
-        if (marks.size > 0) marks.resolve(byId) else listOfNotNull(selectedItem())
+        if (selecting) marks.resolve(byId) else listOfNotNull(selectedItem())
 
     private fun render() {
-        thumbs.focusRow = rowListView.selectedIndex
+        thumbs.focusRow = gridView.selectedIndex.coerceAtLeast(0)
+        gridView.selecting = selecting
+        title.text = when {
+            selecting -> if (marks.size == 0) "Select" else "${marks.size} selected"
+            pick != null -> "Choose one"
+            else -> scope.title
+        }
         subtitle.text = when {
             !loaded || readUnavailable -> ""
-            marks.size > 0 -> "${marks.size} marked"
-            else -> {
-                val count = galleryCount(byId.values) +
-                    if (scope == Scope.All && GalleryStore.hasPartialAccess(this)) " you allowed G9 to see" else ""
-                galleryShownCount(count, mayBeLimited)
-            }
+            selecting -> "of ${galleryShownCount(items.size.toString(), mayBeLimited)}"
+            else -> galleryShownCount(items.size.toString(), mayBeLimited)
         }
-        subtitle.visibility = if (subtitle.text.isEmpty()) View.GONE else View.VISIBLE
         val readStatus = galleryBrowseStatus(loaded, rows.isNotEmpty(), readUnavailable, scope == Scope.Trash)
         status.text = readStatus.orEmpty()
         status.visibility = if (readStatus == null) View.GONE else View.VISIBLE
+        val item = selectedItem()
         hintBar.setText(
             when {
-                !loaded || rows.isEmpty() -> "menu ‹ soft key · back ›"
-                marks.size > 0 -> "${marks.size} marked · menu ‹ soft key · back › unmarks"
-                else -> "ok open · menu ‹ soft key · back ›"
+                item == null -> ""
+                scope == Scope.Trash && !selecting -> trashExpiry(item.expiresAtMs, System.currentTimeMillis())
+                selecting && marks.size == 0 -> "6 all · 4 this section"
+                else -> ""
             },
         )
+        val ticked = item != null && marks.isMarked(item.id)
+        when {
+            permissionScreen.visibility == View.VISIBLE -> Unit
+            pick != null && selecting -> hintBar.setSoftKeys(
+                if (marks.size > 0) "Done" else "Menu", if (item == null) "" else if (ticked) "Untick" else "Tick", "Cancel",
+            )
+            pick != null -> hintBar.setSoftKeys("Menu", if (item == null) "" else "Choose", "Cancel")
+            selecting -> hintBar.setSoftKeys("Menu", if (item == null) "" else if (ticked) "Untick" else "Tick", "Cancel")
+            else -> hintBar.setSoftKeys("Menu", if (item == null) "" else "Open", if (isTaskRoot) "Exit" else "Back")
+        }
     }
 
     // ── Keys ────────────────────────────────────────────────────────────────────────────────
@@ -321,8 +346,7 @@ class BrowseActivity : NineActivity() {
         return super.dispatchKeyEvent(event)
     }
 
-    /** Only moving, opening and going back have keys; everything else is in the menu (the left
-     *  soft key, which NineActivity turns into MENU). */
+    /** The keys here are listed for the user on the Shortcuts page ([G9Application]). */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!isOk(keyCode) && event.repeatCount == 0) okHold.cancel()
         // After a held OK opened the menu, its further repeats must not choose a row there.
@@ -331,37 +355,41 @@ class BrowseActivity : NineActivity() {
         if (menuSheet.handleKeyDown(keyCode, event)) return true
         if (renameBox.isOpen) return super.onKeyDown(keyCode, event)
         if (isOk(keyCode)) {
-            // OK opens on release (onKeyUp); held, it opens the menu for the selected picture.
+            // OK opens or ticks on release (onKeyUp); held, it starts picking several with this
+            // card, and once that is on (or another app wants just one) it opens the menu.
             if (okHold.down(event)) {
-                openMenu()
+                if (selecting || pick != null) openMenu() else startSelecting()
                 render()
             }
             return true
         }
+        val grid = gridView.grid
+        val at = gridView.selectedIndex
+        val first = event.repeatCount == 0
         when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
-                fileMenu.cancelFolderRequest()
-                rowListView.moveSelection(if (keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1)
-            }
-            // Left/Right jump to the first picture of the newer/older day, so a long list
-            // doesn't need one press per row.
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                fileMenu.cancelFolderRequest()
-                val direction = if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
-                galleryDayJump(rows, rowListView.selectedIndex, direction)?.let(rowListView::setSelectedIndex)
-            }
-            KeyEvent.KEYCODE_MENU -> if (event.repeatCount == 0) openMenu()
-            KeyEvent.KEYCODE_BACK -> {
-                handleBrowseBack(
-                    event.repeatCount, event.isCanceled, marks.size > 0,
-                    cancelFolder = fileMenu::cancelFolderRequest,
-                    clearMarks = {
-                        marks.clear()
-                        rowListView.notifyDataChanged()
-                    },
-                    close = ::finish,
-                )
-            }
+            KeyEvent.KEYCODE_DPAD_UP -> go(grid.vertical(at, -1))
+            KeyEvent.KEYCODE_DPAD_DOWN -> go(grid.vertical(at, 1))
+            KeyEvent.KEYCODE_DPAD_LEFT -> go(grid.sideways(at, -1))
+            KeyEvent.KEYCODE_DPAD_RIGHT -> go(grid.sideways(at, 1))
+            KeyEvent.KEYCODE_1 -> go(grid.section(at, -1))
+            KeyEvent.KEYCODE_3 -> go(grid.section(at, 1))
+            KeyEvent.KEYCODE_7 -> go(grid.vertical(at, -gridView.pageLines))
+            KeyEvent.KEYCODE_9 -> go(grid.vertical(at, gridView.pageLines))
+            KeyEvent.KEYCODE_STAR -> if (first && loaded) setGroup(group.next())
+            KeyEvent.KEYCODE_POUND -> if (first) { if (selecting) tick() else startSelecting() }
+            KeyEvent.KEYCODE_4 -> if (first) tickSection()
+            KeyEvent.KEYCODE_6 -> if (first) tickAll()
+            KeyEvent.KEYCODE_5 -> if (first && pick == null) share()
+            KeyEvent.KEYCODE_0 -> if (first && pick == null) remove()
+            KeyEvent.KEYCODE_8 -> if (first && pick == null) crop()
+            KeyEvent.KEYCODE_2 -> if (first && pick == null && scope != Scope.Trash) openFolders()
+            KeyEvent.KEYCODE_MENU -> if (first) { if (pick != null && selecting && marks.size > 0) answer(chosen()) else openMenu() }
+            KeyEvent.KEYCODE_BACK -> handleBrowseBack(
+                event.repeatCount, event.isCanceled, selecting && pick == null,
+                cancelFolder = fileMenu::cancelFolderRequest,
+                clearMarks = ::stopSelecting,
+                close = ::finish,
+            )
             else -> return super.onKeyDown(keyCode, event)
         }
         render()
@@ -371,10 +399,71 @@ class BrowseActivity : NineActivity() {
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         if (!isOk(keyCode)) return super.onKeyUp(keyCode, event)
         if (okHold.up(event) && !menuSheet.isShowing && !renameBox.isOpen) {
-            selectedItem()?.let { openViewer(it) }
+            selectedItem()?.let {
+                when {
+                    selecting -> tick()
+                    pick != null -> answer(listOf(it))
+                    else -> openViewer(it)
+                }
+            }
             render()
         }
         return true
+    }
+
+    private fun go(index: Int) {
+        fileMenu.cancelFolderRequest()
+        if (index == gridView.selectedIndex) return
+        hintBar.hush()
+        // Before the drawing asks for pictures: only those near the selection are loaded.
+        thumbs.focusRow = index.coerceAtLeast(0)
+        gridView.select(index)
+    }
+
+    // ── Picking several ─────────────────────────────────────────────────────────────────────
+
+    /** Turns ticking on, with the selected card ticked. */
+    private fun startSelecting() {
+        val item = selectedItem() ?: return
+        if (pick != null) return
+        selecting = true
+        setGalleryMark(marks, byId, item.id, true)
+        refreshMarks()
+    }
+
+    /** Leaves nothing ticked; an app that asked for several still gets the tick boxes. */
+    private fun stopSelecting() {
+        marks.clear()
+        selecting = pick?.multiple == true
+        refreshMarks()
+    }
+
+    private fun tick() {
+        val item = selectedItem() ?: return
+        if (marks.toggle(item.id) == GalleryMarks.Result.FULL) sayFull()
+        refreshMarks()
+    }
+
+    /** All of this card's section, or none of it when all are ticked already. */
+    private fun tickSection() {
+        val item = selectedItem() ?: return
+        tickMany(gallerySection(rows, item.id))
+    }
+
+    private fun tickAll() = tickMany(items.map { it.id })
+
+    private fun tickMany(ids: List<Long>) {
+        if (ids.isEmpty() || (pick != null && !selecting)) return
+        selecting = true
+        if (!toggleGalleryMarks(marks, ids)) sayFull()
+        refreshMarks()
+    }
+
+    private fun sayFull() = hintBar.say("${Actions.MAX_SHARE} at a time is the most")
+
+    private fun refreshMarks() {
+        gridView.refresh()
+        render()
     }
 
     // ── Actions ─────────────────────────────────────────────────────────────────────────────
@@ -385,30 +474,66 @@ class BrowseActivity : NineActivity() {
         startActivityForResult(ViewerActivity.intentFor(this, scope, item.id, slideshow), REQUEST_VIEWER)
     }
 
-    /** Android 10: no trash, so G9 asks first and then deletes for good. */
-    private fun deleteNow(items: List<GalleryItem>) {
-        val what = if (items.size == 1) "this" else "these ${items.size}"
-        menuSheet.confirm("Delete $what for good? Android 10 has no trash.", "Delete") {
-            inBackground({
-                val n = MediaOps.deleteNow(this, items)
-                if (n == items.size) null else "deleted $n of ${items.size}"
-            }) { answer ->
-                hintBar.setText(answer ?: "deleted")
-                marks.clear()
-                reloader.request()
-            }
+    private fun edit(item: GalleryItem, crop: Boolean) {
+        @Suppress("DEPRECATION")
+        startActivityForResult(EditActivity.intentFor(this, item, crop), REQUEST_EDIT)
+    }
+
+    /** The crop key: one photo only, and not in the trash. */
+    private fun crop() {
+        val item = chosen().singleOrNull()
+        when {
+            scope == Scope.Trash -> hintBar.say("Restore it first, then crop")
+            item == null -> if (selecting) hintBar.say("Crop works on one photo at a time")
+            item.isVideo -> hintBar.say("Videos can't be cropped")
+            else -> edit(item, crop = true)
         }
     }
 
-    /** Android's own delete prompt confirms when it shows; when G9 may delete directly
-     *  ([Actions.canWriteDirect]) it asks first itself. */
-    private fun deleteForGood(items: List<GalleryItem>) {
-        if (!Actions.canWriteDirect(this)) {
-            request { Actions.requestDelete(this, uris(items)) }
+    /** Gives the other app what it asked for, with leave to read it. */
+    private fun answer(chosen: List<GalleryItem>) {
+        if (chosen.isEmpty()) return
+        setResult(RESULT_OK, pickResult(uris(chosen)))
+        finish()
+    }
+
+    /** The delete key and menu row: to the trash; out of the trash for good; on Android 10, which
+     *  has no trash, for good at once. Someone is always asked first, by Android or by us. */
+    private fun remove() {
+        val chosen = chosen()
+        if (chosen.isEmpty()) {
+            sayNothingTicked()
             return
         }
-        val what = if (items.size == 1) "this" else "these ${items.size}"
-        menuSheet.confirm("Delete $what for good?", "Delete") { request { Actions.requestDelete(this, uris(items)) } }
+        when {
+            scope == Scope.Trash -> ask(chosen, "Delete ${countText(chosen)} for good? This can't be undone.", "Delete") {
+                Actions.requestDelete(this, uris(chosen))
+            }
+            Actions.HAS_TRASH -> ask(chosen, "Move ${countText(chosen)} to the trash?", "Move to trash") {
+                Actions.requestTrash(this, uris(chosen), trash = true)
+            }
+            else -> deleteNow(chosen)
+        }
+    }
+
+    /** Android's own prompt asks when it shows; when the gallery may change files directly
+     *  ([Actions.canWriteDirect]) nothing would, so it asks itself. */
+    private fun ask(chosen: List<GalleryItem>, question: String, yes: String, launch: () -> Boolean) {
+        val go = { request(chosen.size, launch) }
+        if (Actions.canWriteDirect(this)) menuSheet.confirm(question, yes) { go() } else go()
+    }
+
+    private fun deleteNow(chosen: List<GalleryItem>) {
+        menuSheet.confirm("Delete ${countText(chosen)} for good? Android 10 has no trash.", "Delete") {
+            inBackground({
+                val n = MediaOps.deleteNow(this, chosen)
+                if (n == chosen.size) null else "Deleted $n of ${chosen.size}; Android refused the rest"
+            }) { answer ->
+                hintBar.say(answer ?: "Deleted")
+                stopSelecting()
+                reloader.request()
+            }
+        }
     }
 
     private fun openFolders() {
@@ -418,88 +543,121 @@ class BrowseActivity : NineActivity() {
 
     private fun openMenu() {
         fileMenu.cancelFolderRequest()
-        val items = mutableListOf<MenuItem>()
-        val chosen = chosen()
-        val count = if (marks.size > 0) " ${marks.size} marked" else ""
-        selectedItem()?.let { item -> items += MenuItem("Open") { openViewer(item) } }
-        if (chosen.isNotEmpty()) {
-            items += MenuItem("Share$count") { share(chosen) }
-            if (scope == Scope.Trash) {
-                items += MenuItem("Restore$count") { request { Actions.requestTrash(this, uris(chosen), trash = false) } }
-                items += MenuItem("Delete for good$count…") { deleteForGood(chosen) }
-            } else {
-                if (Actions.HAS_TRASH) {
-                    items += MenuItem("Move to trash$count…") { request { Actions.requestTrash(this, uris(chosen), trash = true) } }
-                } else {
-                    items += MenuItem("Delete$count…") { deleteNow(chosen) }
-                }
-                items += MenuItem("Copy$count to…") { fileMenu.copyTo(chosen) }
-                items += MenuItem("Move$count to…") { fileMenu.moveTo(chosen) }
-            }
+        val rows = mutableListOf<MenuItem>()
+        val item = selectedItem()
+        when {
+            pick != null -> pickRows(rows, item)
+            selecting -> selectionRows(rows)
+            item != null -> cardRows(rows, item)
         }
-        val single = selectedItem()?.takeIf { marks.size == 0 && scope != Scope.Trash }
-        if (single != null) {
-            items += MenuItem("Rename…") { fileMenu.rename(single) }
-            if (!single.isVideo) {
-                items += MenuItem("Rotate right") { fileMenu.rotate(single, clockwise = true) }
-                items += MenuItem("Rotate left") { fileMenu.rotate(single, clockwise = false) }
-                items += MenuItem("Edit (crop, flip)") { startActivity(EditActivity.intentFor(this, single)) }
-                items += MenuItem("Set as wallpaper…") { fileMenu.wallpaper(single) }
-            }
-        }
-        if (scope != Scope.Trash && byId.values.any { !it.isVideo }) {
-            items += MenuItem("Slideshow") { selectedItem()?.let { openViewer(it, slideshow = true) } }
-        }
-        selectedItem()?.let { item ->
-            val anchor = item.id
-            val shouldMark = !marks.isMarked(anchor)
-            items += MenuItem(if (shouldMark) "Mark" else "Unmark") {
-                refreshAfterMark(setGalleryMark(marks, byId, anchor, shouldMark))
-            }
-            items += MenuItem("Mark this day") {
-                refreshAfterMark(markGalleryDay(marks, rows, anchor))
-            }
-        }
-        if (marks.size > 0) {
-            items += MenuItem("Clear marks") {
-                marks.clear()
-                rowListView.notifyDataChanged()
-                render()
-            }
-        }
-        if (scope != Scope.Trash) items += MenuItem("Folders and trash") { openFolders() }
+        if (items.isNotEmpty()) rows += MenuItem("Group by: ${group.label}…", key = "*") { chooseGroup() }
+        if (pick == null && scope != Scope.Trash) rows += MenuItem("Folders and trash", key = "2") { openFolders() }
         if (GalleryStore.hasPartialAccess(this)) {
-            items += MenuItem("Choose which photos G9 sees") { requestPermissions(GalleryStore.PERMISSIONS, REQUEST_MEDIA) }
+            rows += MenuItem("Choose which photos Gallery sees") { requestPermissions(GalleryStore.PERMISSIONS, REQUEST_MEDIA) }
         }
-        items += MenuItem("Settings") { openNineSettings() }
-        menuSheet.show(items)
+        rows += MenuItem("Shortcuts") { openShortcuts() }
+        if (pick == null) rows += MenuItem("Settings") { openNineSettings() }
+        menuSheet.show(rows)
     }
 
-    private fun refreshAfterMark(anchorPresent: Boolean) {
-        if (!anchorPresent) {
-            hintBar.setText("that item is no longer in this list")
+    /** For another app: choosing and nothing that changes files. */
+    private fun pickRows(rows: MutableList<MenuItem>, item: GalleryItem?) {
+        if (!selecting) {
+            if (item != null) rows += MenuItem("Choose this one", key = "OK") { answer(listOf(item)) }
             return
         }
-        rowListView.notifyDataChanged()
-        render()
+        if (marks.size > 0) rows += MenuItem("Done, use ${marks.size}") { answer(chosen()) }
+        tickRows(rows)
+    }
+
+    private fun tickRows(rows: MutableList<MenuItem>) {
+        if (items.isEmpty()) return
+        rows += MenuItem(if (marks.size == items.size) "Untick all" else "Select all", key = "6") { tickAll() }
+        if (group != GalleryGroup.NONE) rows += MenuItem("Select this section", key = "4") { tickSection() }
+    }
+
+    /** While picking several: what to do with the ticked ones. */
+    private fun selectionRows(rows: MutableList<MenuItem>) {
+        val chosen = chosen()
+        if (chosen.isNotEmpty()) {
+            val count = chosen.size
+            rows += MenuItem("Share $count", key = "5") { share() }
+            if (scope == Scope.Trash) {
+                rows += MenuItem("Restore $count") { request(count) { Actions.requestTrash(this, uris(chosen), trash = false) } }
+                rows += MenuItem("Delete $count for good…", key = "0") { remove() }
+            } else {
+                rows += MenuItem(if (Actions.HAS_TRASH) "Move $count to trash…" else "Delete $count…", key = "0") { remove() }
+                rows += MenuItem("Copy $count to…") { fileMenu.copyTo(chosen) }
+                rows += MenuItem("Move $count to…") { fileMenu.moveTo(chosen) }
+            }
+        }
+        tickRows(rows)
+        rows += MenuItem("Stop selecting") { stopSelecting() }
+    }
+
+    /** The selected card's own rows. */
+    private fun cardRows(rows: MutableList<MenuItem>, item: GalleryItem) {
+        val one = listOf(item)
+        rows += MenuItem("Open", key = "OK") { openViewer(item) }
+        rows += MenuItem("Select several", key = "#") { startSelecting() }
+        rows += MenuItem("Select all", key = "6") { tickAll() }
+        rows += MenuItem("Share", key = "5") { share() }
+        if (scope == Scope.Trash) {
+            rows += MenuItem("Restore") { request(1) { Actions.requestTrash(this, uris(one), trash = false) } }
+            rows += MenuItem("Delete for good…", key = "0") { remove() }
+            return
+        }
+        rows += MenuItem(if (Actions.HAS_TRASH) "Move to trash…" else "Delete…", key = "0") { remove() }
+        if (!item.isVideo) {
+            rows += MenuItem("Crop", key = "8") { edit(item, crop = true) }
+            rows += MenuItem("Edit (turn, flip)") { edit(item, crop = false) }
+            rows += MenuItem("Rotate right") { fileMenu.rotate(item, clockwise = true) }
+            rows += MenuItem("Rotate left") { fileMenu.rotate(item, clockwise = false) }
+            rows += MenuItem("Set as wallpaper…") { fileMenu.wallpaper(item) }
+        }
+        rows += MenuItem("Rename…") { fileMenu.rename(item) }
+        rows += MenuItem("Copy to…") { fileMenu.copyTo(one) }
+        rows += MenuItem("Move to…") { fileMenu.moveTo(one) }
+        if (items.any { !it.isVideo }) rows += MenuItem("Slideshow") { openViewer(item, slideshow = true) }
+    }
+
+    private fun chooseGroup() {
+        menuSheet.show(
+            GalleryGroup.entries.map { choice ->
+                MenuItem(choice.label, key = if (choice == group) "now" else "") { setGroup(choice) }
+            },
+            "Group by",
+        )
     }
 
     private fun uris(items: List<GalleryItem>) = items.map(GalleryStore::contentUri)
 
-    private fun share(items: List<GalleryItem>) {
-        when (Actions.share(this, uris(items), items.map { it.mimeType })) {
-            ShareLaunch.OPENED -> Unit
-            ShareLaunch.NO_HANDLER -> hintBar.setText("no app on this phone takes these")
-            ShareLaunch.DENIED -> hintBar.setText("Android couldn't share these items")
-        }
+    private fun sayNothingTicked() {
+        if (selecting) hintBar.say("Nothing is selected yet: OK ticks a card, 6 ticks all")
     }
 
-    private fun request(launch: () -> Boolean) {
-        if (!launch()) hintBar.setText("Android refused the request")
+    private fun share() {
+        val chosen = chosen()
+        if (chosen.isEmpty()) {
+            sayNothingTicked()
+            return
+        }
+        Actions.shareProblem(Actions.share(this, uris(chosen), chosen.map { it.mimeType }))?.let(hintBar::say)
+    }
+
+    private fun request(count: Int, launch: () -> Boolean) {
+        asked = count
+        if (!launch()) hintBar.say("Android refused the request; nothing changed")
     }
 
     companion object {
+        private const val REQUEST_MEDIA = 300
         private const val REQUEST_VIEWER = 400
+        private const val REQUEST_EDIT = 401
+        /** About eight screens of cards, some 1.5 MB. */
+        private const val THUMBS_KEPT = 120
+        /** Cards further from the selection than this are not loaded any more. */
+        private const val THUMBS_NEAR = 24
 
         fun intentFor(context: Context, scope: Scope): Intent = scope.putInto(Intent(context, BrowseActivity::class.java))
     }

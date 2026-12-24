@@ -6,7 +6,7 @@ internal fun <T> batchTransferFailure(items: List<T>, successVerb: String, opera
         val error = try {
             operation(item)
         } catch (e: Exception) {
-            "failed: ${e.javaClass.simpleName}"
+            "failed: ${MediaOps.reason(e)}"
         }
         if (error != null) {
             return if (items.size <= 1) error else "$successVerb $completed of ${items.size}; stopped: $error"

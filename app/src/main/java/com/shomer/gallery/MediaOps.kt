@@ -1,6 +1,7 @@
 package com.shomer.gallery
 
 import android.app.WallpaperManager
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
@@ -66,7 +67,7 @@ object MediaOps {
             }
         } catch (e: Exception) {
             Log.w("G9", "rotate", e)
-            "couldn't turn it: ${e.javaClass.simpleName}"
+            "couldn't turn it: ${reason(e)}"
         }
     }
 
@@ -82,13 +83,22 @@ object MediaOps {
 
     // ── Saving an edit ──────────────────────────────────────────────────────────────────────
 
-    /** Writes [bitmap] as a new photo next to [item] ("name_edit.jpg"). */
-    fun saveCopy(context: Context, item: GalleryItem, bitmap: Bitmap): String? {
+    /** A new file: where it is, or in [error] why there is none. */
+    class Saved(val error: String?, val id: Long = -1, val name: String = "", val folder: String = "")
+
+    /** Writes [bitmap] as a new photo next to [item] ("name_edit.jpg"), or in Pictures when
+     *  Android keeps apps from adding photos to that folder (Download, for one). */
+    fun saveCopy(context: Context, item: GalleryItem, bitmap: Bitmap): Saved {
         val format = formatFor(item.mimeType) ?: Bitmap.CompressFormat.JPEG
         val mime = mimeFor(format)
         val folder = relativePathOf(context, item) ?: "Pictures/"
-        val name = uniqueName(folder, baseName(item.displayName).ifEmpty { "photo" } + "_edit", extensionFor(format))
-        return insertAndWrite(context, folder, name, mime, false) { out -> bitmap.compress(format, quality(format), out) }
+        val base = baseName(item.displayName).ifEmpty { "photo" } + "_edit"
+        fun into(place: String) =
+            insertAndWrite(context, place, uniqueName(place, base, extensionFor(format)), mime, false) { out ->
+                bitmap.compress(format, quality(format), out)
+            }
+        val saved = into(folder)
+        return if (saved.error == null || folder == "Pictures/") saved else into("Pictures/")
     }
 
     /** Writes [bitmap] over [item] itself. On Android 11+ only after [WriteGate]'s yes. */
@@ -98,7 +108,7 @@ object MediaOps {
             writeOver(context, item, bitmap, format, normalizeJpeg = item.mimeType == "image/jpeg")
         } catch (e: Exception) {
             Log.w("G9", "save over", e)
-            "couldn't save: ${e.javaClass.simpleName}"
+            "couldn't save: ${reason(e)}"
         }
     }
 
@@ -187,7 +197,7 @@ object MediaOps {
         val name = uniqueName(folder, baseName(item.displayName).ifEmpty { "copy" }, extensionOf(item.displayName))
         return insertAndWrite(context, folder, name, item.mimeType, item.isVideo) { out ->
             context.contentResolver.openInputStream(GalleryStore.contentUri(item))?.use { it.copyTo(out, 64 * 1024) } != null
-        }
+        }.error
     }
 
     /** Where photos and videos already are, plus the usual places, as relative paths. Android
@@ -233,7 +243,7 @@ object MediaOps {
             null
         } catch (e: Exception) {
             Log.w("G9", "wallpaper", e)
-            "couldn't set it: ${e.javaClass.simpleName}"
+            "couldn't set it: ${reason(e)}"
         }
     }
 
@@ -256,6 +266,15 @@ object MediaOps {
         }
     }
 
+    /** What went wrong, in words where the usual causes are known. */
+    fun reason(e: Exception): String = when {
+        e is SecurityException -> "Android didn't allow it"
+        e is java.io.FileNotFoundException -> "the file can't be opened"
+        e.message?.contains("ENOSPC") == true -> "the phone's storage is full"
+        e is IllegalArgumentException -> "Android doesn't take this kind of file there"
+        else -> e.javaClass.simpleName
+    }
+
     // ── Helpers ─────────────────────────────────────────────────────────────────────────────
 
     @Suppress("DEPRECATION")
@@ -276,7 +295,7 @@ object MediaOps {
         "a file with that name is already there"
     } catch (e: Exception) {
         Log.w("G9", "update", e)
-        "Android refused: ${e.javaClass.simpleName}"
+        "Android refused: ${reason(e)}"
     }
 
     private fun insertAndWrite(
@@ -286,7 +305,7 @@ object MediaOps {
         mime: String,
         isVideo: Boolean,
         write: (java.io.OutputStream) -> Boolean,
-    ): String? {
+    ): Saved {
         val collection = if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -297,18 +316,18 @@ object MediaOps {
         val resolver = context.contentResolver
         var uri: Uri? = null
         return try {
-            uri = resolver.insert(collection, values) ?: return "Android wouldn't make the file"
+            uri = resolver.insert(collection, values) ?: return Saved("Android wouldn't make the file")
             val ok = resolver.openOutputStream(uri)?.use(write) ?: false
             if (!ok) {
                 resolver.delete(uri, null, null)
-                return "couldn't write the file"
+                return Saved("couldn't write the file")
             }
             resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-            null
+            Saved(null, ContentUris.parseId(uri), name, folder)
         } catch (e: Exception) {
             Log.w("G9", "insert", e)
             uri?.let { runCatching { resolver.delete(it, null, null) } }
-            "couldn't save: ${e.javaClass.simpleName}"
+            Saved("couldn't save: ${reason(e)}")
         }
     }
 

@@ -113,7 +113,57 @@ def choose(label, require_picture=False):
     key(*(["DPAD_DOWN"] * labels.index(label)), "DPAD_CENTER")
 
 
+def media_trouble():
+    """None when Android can write to the storage, scan both its media databases and list them."""
+    try:
+        said = adb("shell", "mkdir -p /sdcard/Download && touch /sdcard/Download/shomer-e2e.txt && rm /sdcard/Download/shomer-e2e.txt && echo wrote", check=False)
+        if "wrote" not in said:
+            return "storage: " + said.strip()[:200]
+        for volume in ("internal", "external_primary"):
+            said = adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", volume, check=False)
+            if "Exception" in said or "Error" in said:
+                return f"scan of {volume}: " + said.strip()[:200]
+        for volume in ("internal", "external"):
+            said = adb("shell", "content", "query", "--uri", f"content://media/{volume}/file", "--projection", "_id", check=False)
+            if "Exception" in said or "Error" in said or not ("Row:" in said or "No result found" in said):
+                return f"list of {volume}: " + said.strip()[:200]
+    except subprocess.TimeoutExpired as e:
+        return f"no answer in {e.timeout} s"
+    return None
+
+
+def settle_media():
+    """On this emulator's first start two parts of Android's media provider sometimes create the
+    same database at once; one crashes (MediaUpgradeReceiver, NullPointerException) and leaves it
+    locked for as long as that process lives (run 51528577774). Retrying can't help then: the
+    process has to start again, and if that isn't enough the phone does."""
+    for attempt, cure in enumerate((None, "process", "process", "phone", "phone")):
+        if cure == "process":
+            adb("shell", "su 0 kill -9 $(pidof com.android.providers.media.module)", check=False)
+            time.sleep(5)
+        elif cure == "phone":
+            adb("reboot")
+            time.sleep(10)
+            subprocess.run(["adb", "wait-for-device"], check=True, timeout=180)
+            until("started again", lambda: adb("shell", "getprop", "sys.boot_completed", check=False).strip() == "1", 180)
+            time.sleep(15)
+        # Time for the storage to come back; a lock of this kind never passes by itself.
+        deadline = time.monotonic() + (15 if cure is None else 60)
+        while True:
+            trouble = media_trouble()
+            if trouble is None:
+                print(f"media database: works (restarted: {cure or 'nothing'}, try {attempt + 1})", flush=True)
+                return
+            if time.monotonic() > deadline:
+                break
+            time.sleep(3)
+        print(f"media database: trouble after restarting {cure or 'nothing'}: {trouble}", flush=True)
+    raise RuntimeError(f"Android's media database never worked, so the gallery can't be checked: {trouble}")
+
+
 def main():
+    time.sleep(10)  # its first start is still busy just after boot
+    settle_media()
     adb("install", "app/build/outputs/apk/debug/app-debug.apk")
     adb("shell", "pm", "grant", PACKAGE, "android.permission.READ_EXTERNAL_STORAGE")
     # Viewer menus are keypad-only; use a tall screen so the entire menu is accessible.

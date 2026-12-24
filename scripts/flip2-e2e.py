@@ -158,10 +158,16 @@ def fixtures():
         subprocess.run(["adb", "shell", "content", "call", "--uri", "content://media", "--method", "scan_volume",
                         "--arg", "external_primary"], check=True, timeout=240, stdout=subprocess.DEVNULL)
     adb("shell", "date", f"@{int(time.time())}")
-    rows = adb("shell", "content", "query", "--uri", "content://media/external/file", "--projection", "owner_package_name:date_added",
-               "--where", "'media_type in (1,3)'").splitlines()
-    print("indexed", len(rows), "first", rows[:2])
-    if len(rows) < 300:
+    rows = []
+    for _ in range(4):
+        rows = adb("shell", "content", "query", "--uri", "content://media/external/file", "--projection", "owner_package_name:date_added",
+                   "--where", "'media_type in (1,3)'").splitlines()
+        print("indexed", len(rows), "first", rows[:2])
+        if len(rows) >= 300:
+            break
+        time.sleep(5)
+        base.settle_media()  # scans once more too
+    else:
         raise RuntimeError(f"Only {len(rows)} items were indexed")
     if any(PACKAGE in r for r in rows):
         raise RuntimeError("The gallery owns some of the test files")
@@ -702,6 +708,7 @@ def viewing():
 
 def main():
     OUT.mkdir(exist_ok=True)
+    base.settle_media()
     adb("install", "-r", "app/build/outputs/apk/debug/app-debug.apk")
     adb("install", "-r", sys.argv[1])
     adb("shell", "pm", "grant", PACKAGE, "android.permission.READ_EXTERNAL_STORAGE")

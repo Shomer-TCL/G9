@@ -54,8 +54,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: |
-            python3 scripts/android-e2e.py
-            python3 scripts/flip2-e2e.py /tmp/probe.apk
+            python3 scripts/android-e2e.py; first=$?; python3 scripts/flip2-e2e.py /tmp/probe.apk; second=$?; echo "short check $first, keypad check $second"; test "$first$second" = 00
       - name: Keep the screenshots and logs
         if: always()
         continue-on-error: true  # org artifact storage may be full; the log has a summary too

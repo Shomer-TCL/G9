@@ -67,7 +67,9 @@ class GalleryGroupsTest {
     fun monthsAndDaysAndNone() {
         val items = arrayOf(item(1, today), item(2, LocalDate.of(2026, 11, 30)), item(3, LocalDate.of(2026, 11, 2)))
         assertEquals(listOf<Any>("December 2026 1", 1L, "November 2026 2", 2L, 3L), rows(GalleryGroup.MONTH, *items).shape())
-        assertEquals(3, rows(GalleryGroup.DAY, *items).count { it is GalleryRow.DayHeader })
+        assertEquals(listOf<Any>("Today 1", 1L, "Mon 30 Nov 1", 2L, "Mon 2 Nov 1", 3L), rows(GalleryGroup.DAY, *items).shape())
+        assertEquals("Yesterday", dayText(today.minusDays(1), today, Locale.US))
+        assertEquals("Wed 31 Dec 2025", dayText(LocalDate.of(2025, 12, 31), today, Locale.US))
         assertEquals(listOf<Any>(1L, 2L, 3L), rows(GalleryGroup.NONE, *items).shape())
     }
 

@@ -96,8 +96,13 @@ class MediaGridView(context: Context) : View(context) {
         select(selected)
     }
 
-    fun select(index: Int) {
+    /** [atTop] puts the card's line, with its header, at the top: a jump to a section shows it. */
+    fun select(index: Int, atTop: Boolean = false) {
         selectedIndex = if (grid.item(index) != null) index else grid.firstItem ?: -1
+        if (atTop && selectedIndex >= 0) {
+            val line = grid.line(selectedIndex)
+            scroll = tops[if (line > 0 && grid.lines[line - 1].isHeader) line - 1 else line]
+        }
         reveal()
         describe()
         invalidate()

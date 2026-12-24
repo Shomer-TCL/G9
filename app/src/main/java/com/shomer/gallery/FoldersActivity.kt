@@ -15,6 +15,7 @@ import dev.g9.kit.GalleryFolder
 import dev.g9.kit.GalleryItem
 import dev.g9.kit.GalleryRead
 import dev.g9.kit.GalleryStore
+import dev.g9.kit.dayText
 import dev.g9.kit.THUMB_DP
 import dev.g9.kit.THUMB_ROW_HEIGHT_DP
 import dev.g9.kit.ThumbRowView
@@ -33,7 +34,6 @@ import life.furrer.nine.core.ui.Palette
 import life.furrer.nine.core.ui.RowBinder
 import life.furrer.nine.core.ui.RowListView
 import life.furrer.nine.core.ui.dp
-import life.furrer.nine.core.util.DateFmt
 import life.furrer.nine.core.util.ProviderWatcher
 import life.furrer.nine.core.util.Reloader
 
@@ -241,7 +241,7 @@ class FoldersActivity : NineActivity() {
     }
 
     private fun dayOf(item: GalleryItem): String =
-        DateFmt.dayLabel(Instant.ofEpochMilli(item.addedAtMs).atZone(ZoneId.systemDefault()).toLocalDate(), LocalDate.now())
+        dayText(Instant.ofEpochMilli(item.addedAtMs).atZone(ZoneId.systemDefault()).toLocalDate(), LocalDate.now())
 
     private fun open(row: Row?) {
         when (row) {

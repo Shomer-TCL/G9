@@ -508,16 +508,16 @@ class ViewerActivity : NineActivity() {
                 shown == null -> ""
                 slideshowOn -> "$position · slideshow, any key stops"
                 videoReady -> "${Format.duration(video.currentPosition / 1000)} / ${Format.duration(video.duration / 1000)}"
-                image.isZoomed -> "${image.zoomLabel} · arrows move · 3 in · 1 out · 2 fit"
+                image.isZoomed -> "${image.zoomLabel} · 1 out · 2 fit · 3 in"
                 else -> position
             },
         )
         hintBar.setSoftKeys(
             if (shown == null) "" else "Menu",
             when {
-                shown == null || slideshowOn -> ""
-                videoReady -> if (video.isPlaying) "Pause" else "Play"
-                else -> "Menu"
+                videoReady && !slideshowOn -> if (video.isPlaying) "Pause" else "Play"
+                // On a photo OK opens the menu too, which the left label says already.
+                else -> ""
             },
             if (image.isZoomed) "Zoom out" else "Back",
         )

@@ -19,9 +19,10 @@ class PickRequest(private val types: List<String>, val multiple: Boolean) {
     }
 
     companion object {
-        fun from(intent: Intent): PickRequest {
+        /** [type] is the kind Android works out: PICK often names only the list to pick from. */
+        fun from(intent: Intent, type: String?): PickRequest {
             val listed = intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)?.toList().orEmpty()
-            return of(listed.ifEmpty { listOfNotNull(intent.type) }, intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false))
+            return of(listed.ifEmpty { listOfNotNull(type) }, intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false))
         }
 
         /** "vnd.android.cursor.dir/image" is how PICK names a list of pictures. */

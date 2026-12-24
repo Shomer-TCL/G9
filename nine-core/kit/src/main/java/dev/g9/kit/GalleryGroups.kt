@@ -7,7 +7,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
-import life.furrer.nine.core.util.DateFmt
 
 /** How the gallery's cards are put in sections. [id] is what is remembered; [label] is shown. */
 enum class GalleryGroup(val id: String, val label: String) {
@@ -83,6 +82,13 @@ private fun sectionStart(day: LocalDate, group: GalleryGroup, firstDayOfWeek: Da
     else -> day
 }
 
+/** "Today", "Yesterday", "Mon 21 Dec", with the year when it isn't this one. */
+fun dayText(day: LocalDate, today: LocalDate, locale: Locale = Locale.getDefault()): String = when (day) {
+    today -> "Today"
+    today.minusDays(1) -> "Yesterday"
+    else -> day.format(DateTimeFormatter.ofPattern(if (day.year == today.year) "EEE d MMM" else "EEE d MMM yyyy", locale))
+}
+
 private fun dateLabel(start: LocalDate, group: GalleryGroup, today: LocalDate, firstDayOfWeek: DayOfWeek, locale: Locale): String {
     val year = if (start.year == today.year) "" else " ${start.year}"
     return when (group) {
@@ -95,7 +101,7 @@ private fun dateLabel(start: LocalDate, group: GalleryGroup, today: LocalDate, f
             }
         }
         GalleryGroup.MONTH -> start.format(DateTimeFormatter.ofPattern("LLLL yyyy", locale))
-        else -> DateFmt.dayLabel(start, today) + if (start < today.minusDays(1)) year else ""
+        else -> dayText(start, today, locale)
     }
 }
 

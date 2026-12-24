@@ -173,9 +173,17 @@ def allow_direct(on):
         adb("shell", "appops", "set", PACKAGE, op, "allow" if on else "default")
 
 
-def home():
-    key("WAKEUP")
+def fresh(keep=False):
+    """Stops the gallery; unless [keep], it also forgets its settings, so a grouping chosen in one
+    check doesn't change the next."""
     adb("shell", "am", "force-stop", PACKAGE)
+    if not keep:
+        adb("shell", f"rm -f /data/data/{PACKAGE}/shared_prefs/*.xml")
+
+
+def home(keep=False):
+    key("WAKEUP")
+    fresh(keep)
     adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.BrowseActivity")
     return card()
 
@@ -235,7 +243,7 @@ def grid_and_groups():
     assert {"Download", "WhatsApp Images"} <= set(sections), sections
     names = {}
     for group in ("day", "week", "month"):
-        home()
+        home(keep=True)
         key("STAR")
         shows(f"Grouped by {group}")
         time.sleep(1.5)
@@ -248,10 +256,10 @@ def grid_and_groups():
                 names[group].append(s)
         shot(f"grid-3-{group}-end")
     print("   sections:", names)
-    assert names["day"][0] == "Today" and len(names["day"]) == 5, names
+    assert names["day"][:2] == ["Today", "Yesterday"] and len(names["day"]) == 5, names
     assert len(names["week"]) >= 3 and len(names["month"]) >= 2, names
     # Month was the last one chosen: a fresh start still has it.
-    assert home()[2] == names["month"][0]
+    assert home(keep=True)[2] == names["month"][0]
     key("STAR")
     shows("Not grouped")
     assert card()[2] is None, card()
@@ -280,8 +288,19 @@ def help_page():
     time.sleep(1)
     shot("menu-1-card")
     choose("Shortcuts")
-    shows("Group by type, day")
-    shot("shortcuts")
+    shows("Shortcuts")
+    shot("shortcuts-1")
+    wanted = {"Group by type, day, week, month, none.", "Select several.", "Tick or untick. Hold OK: menu.", "Zoom in / out.",
+              "Bigger / smaller box.", "Save a copy.", "Cancel."}
+    for page in range(2, 40):
+        wanted -= set(texts())
+        if not wanted:
+            break
+        key("DPAD_DOWN")
+        time.sleep(.5)
+        if page in (5, 12):
+            shot(f"shortcuts-{page}")
+    assert not wanted, wanted
 
 
 def viewer():
@@ -438,17 +457,23 @@ def select_share():
     key("BACK")
     time.sleep(.5)
     key("5")
-    shows("Share 3")
-    time.sleep(2)
+    until("the share list", lambda: "ChooserActivity" in adb("shell", "dumpsys activity activities | grep -i resumed"), 20)
+    time.sleep(3)
     shot("select-4-share")
 
-    def probe():
+    def shared():
+        # Android's own list: found by looking, scrolling it up while the row isn't in sight.
+        line = said_by_probe("shared")
+        if line:
+            return line
         node = next((n for n in ui().iter("node") if text(n) == "Probe"), None)
-        if node is None:
-            adb("shell", "input", "swipe", "120", "280", "120", "120", "300")
-        return node
-    base.tap_node(until("the other app in the share list", probe, 40))
-    line = until("the shared files arrive", lambda: said_by_probe("shared"), 20)
+        if node is None or int(re.findall(r"\d+", node.get("bounds"))[3]) > 318:
+            adb("shell", "input", "swipe", "120", "290", "120", "130", "300")
+        else:
+            base.tap_node(node)
+        time.sleep(1.5)
+        return None
+    line = until("the shared files arrive", shared, 60)
     assert "count 3 readable 3" in line, line
     key("BACK")
 
@@ -539,22 +564,22 @@ def copy_and_move():
     go_section("WhatsApp Images")
     key("POUND", "DPAD_RIGHT", "DPAD_CENTER")
     shows("2 selected")
-    n = len(ls(DOWNLOAD))
+    n = len(ls(CAMERA))
     m = len(ls(CHAT))
     choose("Copy 2 to")
     shows("Copy 2 to which folder?")
     shot("copy-1-folders")
-    choose("Download")
+    choose("DCIM/Camera")
     shows("Copied 2")
-    assert len(ls(DOWNLOAD)) == n + 2 and len(ls(CHAT)) == m
+    assert len(ls(CAMERA)) == n + 2 and len(ls(CHAT)) == m
     home()
     go_section("WhatsApp Images")
     key("POUND", "DPAD_RIGHT", "DPAD_CENTER")
     choose("Move 2 to")
     shows("Move 2 to which folder?")
-    choose("Download")
+    choose("DCIM/Camera")
     shows("Moved 2")
-    assert len(ls(DOWNLOAD)) == n + 4 and len(ls(CHAT)) == m - 2
+    assert len(ls(CAMERA)) == n + 4 and len(ls(CHAT)) == m - 2
 
 
 def select_all():
@@ -575,9 +600,16 @@ def video():
     home()
     go_section("Videos")
     assert card()[1].startswith("video"), card()
+    key("DPAD_RIGHT")  # the longer one, which doesn't end during the check
+    assert card()[1] == "video 1:08", card()
     key("DPAD_CENTER")
-    until("the video plays", lambda: "Pause" in texts(), 30)
-    shot("video-1")
+    time.sleep(4)
+    # By its pictures: Android can't list a screen's texts while the time on it runs.
+    a = shot("video-1")
+    time.sleep(3)
+    b = shot("video-1-later")
+    print("   the picture runs:", differ(a, b))
+    assert differ(a, b) > .001
     key("DPAD_CENTER")
     until("the video pauses", lambda: "Play" in texts(), 30)
     key("8")
@@ -588,7 +620,7 @@ def video():
 def ask(what, uri=None):
     extra = ["--es", "uri", uri] if uri else []
     adb("shell", "am", "force-stop", "dev.shomer.probe")
-    adb("shell", "am", "force-stop", PACKAGE)
+    fresh()
     adb("logcat", "-c", check=False)
     adb("shell", "am", "start", "-W", "-n", "dev.shomer.probe/.Probe", "--es", "ask", what, *extra)
     line = until("the probe asked", lambda: said_by_probe("gallery answers"), 15)

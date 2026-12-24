@@ -187,7 +187,16 @@ object MediaOps {
             rescan(context, from.path, to.path)
             null
         } else {
-            update(context, item, ContentValues().apply { put(MediaStore.MediaColumns.RELATIVE_PATH, folder) })
+            // A name already taken there gets a number, as a copy does.
+            val name = uniqueName(folder, baseName(item.displayName), extensionOf(item.displayName))
+            update(
+                context,
+                item,
+                ContentValues().apply {
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
+                    if (name != item.displayName) put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                },
+            )
         }
     }
 

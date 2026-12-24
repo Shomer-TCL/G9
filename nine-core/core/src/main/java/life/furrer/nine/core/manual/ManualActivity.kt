@@ -19,10 +19,10 @@ import life.furrer.nine.core.ui.NineActivity
 import life.furrer.nine.core.ui.Palette
 import life.furrer.nine.core.ui.dp
 
-private const val ROW_SIDE_PADDING = 28
-private const val KEY_COLUMN_WIDTH = 170
+private const val ROW_SIDE_PADDING = 12
+private const val KEY_COLUMN_WIDTH = 84
 /** How far one Up/Down press moves the page (Shomer D-pad layer). */
-private const val PAGE_STEP_DP = 60
+private const val PAGE_STEP_DP = 120
 
 /** Read-only scrollable text screen used for all three Manual pages (Intro, Key mapping, About)
  *  — the content differs per app/surface, the chrome (title + body + Back-to-close) doesn't, so
@@ -49,7 +49,7 @@ class ManualActivity : NineActivity() {
             text = title
             textSize = Dimens.TITLE_SP
             setTextColor(Palette.WHITE)
-            setPadding(ROW_SIDE_PADDING, 30, ROW_SIDE_PADDING, 20)
+            setPadding(ROW_SIDE_PADDING, 14, ROW_SIDE_PADDING, 10)
         }
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

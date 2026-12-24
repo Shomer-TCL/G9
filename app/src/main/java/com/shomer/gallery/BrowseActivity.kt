@@ -49,7 +49,7 @@ open class BrowseActivity : NineActivity() {
     private val writeApproval = WriteApproval()
 
     /** What another app wants picked; null when this is just the gallery. */
-    private val pick: PickRequest? by lazy { if (this is PickActivity) PickRequest.from(intent) else null }
+    private val pick: PickRequest? by lazy { if (this is PickActivity) PickRequest.from(intent, intent.resolveType(this)) else null }
 
     private lateinit var scope: Scope
     private lateinit var group: GalleryGroup
@@ -371,8 +371,8 @@ open class BrowseActivity : NineActivity() {
             KeyEvent.KEYCODE_DPAD_DOWN -> go(grid.vertical(at, 1))
             KeyEvent.KEYCODE_DPAD_LEFT -> go(grid.sideways(at, -1))
             KeyEvent.KEYCODE_DPAD_RIGHT -> go(grid.sideways(at, 1))
-            KeyEvent.KEYCODE_1 -> go(grid.section(at, -1))
-            KeyEvent.KEYCODE_3 -> go(grid.section(at, 1))
+            KeyEvent.KEYCODE_1 -> go(grid.section(at, -1), atTop = true)
+            KeyEvent.KEYCODE_3 -> go(grid.section(at, 1), atTop = true)
             KeyEvent.KEYCODE_7 -> go(grid.vertical(at, -gridView.pageLines))
             KeyEvent.KEYCODE_9 -> go(grid.vertical(at, gridView.pageLines))
             KeyEvent.KEYCODE_STAR -> if (first && loaded) setGroup(group.next())
@@ -411,13 +411,13 @@ open class BrowseActivity : NineActivity() {
         return true
     }
 
-    private fun go(index: Int) {
+    private fun go(index: Int, atTop: Boolean = false) {
         fileMenu.cancelFolderRequest()
         if (index == gridView.selectedIndex) return
         hintBar.hush()
         // Before the drawing asks for pictures: only those near the selection are loaded.
         thumbs.focusRow = index.coerceAtLeast(0)
-        gridView.select(index)
+        gridView.select(index, atTop)
     }
 
     // ── Picking several ─────────────────────────────────────────────────────────────────────

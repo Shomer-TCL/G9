@@ -37,7 +37,7 @@ object Actions {
      *  the activity while the prompt is up, the change is dropped and has to be chosen again. */
     fun requestWrite(activity: Activity, approval: WriteApproval, uris: List<Uri>, onNo: () -> Unit, onYes: () -> Unit): Boolean {
         if (activity.isDestroyed || activity.isFinishing) return false
-        if (!HAS_TRASH || canWriteDirect(activity)) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || canWriteDirect(activity)) {
             onYes()
             return true
         }

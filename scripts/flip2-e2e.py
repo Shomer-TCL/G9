@@ -145,7 +145,7 @@ def fixtures():
             im.save(here / f"{name}{i:03d}.jpg", quality=80)
         adb("shell", "date", f"@{now - days * 86400}")
         adb("shell", f"mkdir -p '{folder}'")
-        subprocess.run(["adb", "push", *map(str, sorted(here.iterdir())), folder], check=True, timeout=240, stdout=subprocess.DEVNULL)
+        subprocess.run(["adb", "push", *map(str, sorted(here.iterdir())), folder], check=True, timeout=240, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
         if days == 1 and folder == CHAT:
             adb("shell", "mkdir", "-p", MOVIES)
             for i in range(2):
@@ -157,7 +157,7 @@ def fixtures():
                         "--arg", "external_primary"], check=True, timeout=240, stdout=subprocess.DEVNULL)
     adb("shell", "date", f"@{int(time.time())}")
     rows = adb("shell", "content", "query", "--uri", "content://media/external/file", "--projection", "owner_package_name:date_added",
-               "--where", "media_type in (1,3)").splitlines()
+               "--where", "'media_type in (1,3)'").splitlines()
     print("indexed", len(rows), "first", rows[:2])
     if len(rows) < 300:
         raise RuntimeError(f"Only {len(rows)} items were indexed")

@@ -27,8 +27,12 @@ jobs:
           packages: 'platform-tools platforms;android-36'
       - uses: gradle/actions/wrapper-validation@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
-      - name: Build and run host tests
-        run: ./gradlew --no-daemon :core:testDebugUnitTest :kit:testDebugUnitTest :kit:lintDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --continue
+      - name: Build
+        run: ./gradlew --no-daemon :app:assembleDebug
+      - name: Run host tests and lint
+        id: host
+        continue-on-error: true  # the emulator check runs all the same; the last step fails the job
+        run: ./gradlew --no-daemon :core:testDebugUnitTest :kit:testDebugUnitTest :kit:lintDebug :app:testDebugUnitTest :app:lintDebug --continue
       - name: Build the app that picks and receives photos in the check
         run: |
           bash scripts/pickprobe/build.sh /tmp/probe.apk
@@ -61,3 +65,6 @@ jobs:
           path: smoke-out/
           retention-days: 5
           if-no-files-found: ignore
+      - name: Host tests and lint must have passed
+        if: always()
+        run: test "${{ steps.host.outcome }}" = success

@@ -22,6 +22,10 @@ android {
 
     lint {
         disable += "SetTextI18n"
+        // HAS_TRASH would need the androidx annotation library for one hint to lint.
+        disable += "AnnotateVersionCheck"
+        // compileSdk is raised on purpose, not whenever a newer platform appears.
+        disable += "GradleDependency"
         warningsAsErrors = true
         abortOnError = true
     }

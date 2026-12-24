@@ -22,7 +22,7 @@ class GalleryMarkMenuTest {
         val last = row(10)
         val rows = listOf(GalleryRow.DayHeader("Newest"), other,
             GalleryRow.DayHeader("Captured"), a, b, GalleryRow.DayHeader("Oldest"), last)
-        assertTrue(markGalleryDay(marks, rows, b.item.id))
+        assertTrue(toggleGalleryMarks(marks, gallerySection(rows, b.item.id)))
         assertEquals(listOf(a.item, b.item), marks.resolve(listOf(a, b, other, last).associate { it.item.id to it.item }))
     }
 
@@ -30,7 +30,7 @@ class GalleryMarkMenuTest {
     fun missingOriginalTargetCannotMarkTheFallbackDay() {
         val marks = GalleryMarks()
         marks.toggle(50)
-        assertFalse(markGalleryDay(marks, listOf(GalleryRow.DayHeader("Fallback"), row(9)), 12))
+        assertEquals(emptyList<Long>(), gallerySection(listOf(GalleryRow.DayHeader("Fallback"), row(9)), 12))
         assertFalse(marks.isMarked(9))
         assertTrue(marks.isMarked(50))
         assertEquals(1, marks.size)

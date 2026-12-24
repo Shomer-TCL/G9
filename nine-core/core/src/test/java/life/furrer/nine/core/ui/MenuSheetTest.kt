@@ -155,7 +155,7 @@ class MenuSheetTest {
     @Test
     fun `long unnumbered menus let the D-pad reach the tenth row`() {
         sheet.show((1..11).map { item("r$it") })
-        assertEquals((1..11).map { "r$it" }, rowTexts().dropLast(1))
+        assertEquals((1..11).map { "r$it" } + listOf("Close", "Select", "Back"), rowTexts())
         key(KeyEvent.KEYCODE_0)
         assertTrue(chosen.isEmpty())
         assertTrue(sheet.isShowing)

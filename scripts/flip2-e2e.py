@@ -85,7 +85,9 @@ def choose(label):
         kids = until("a menu", rows, 15)
         labels = [text(c) for c in kids]
         at = next(i for i, c in enumerate(kids) if c.get("selected") == "true")
-        want = next((i for i, l in enumerate(labels) if l.startswith(label)), None)
+        fits = [i for i, l in enumerate(labels) if l == label] or [i for i, l in enumerate(labels) if l.startswith(label)]
+        assert len(fits) < 2, f"{label!r} fits several rows: {labels}"
+        want = fits[0] if fits else None
         if want == at:
             key("DPAD_CENTER")
             return
@@ -504,6 +506,7 @@ def select_trash_restore():
     assert len(trashed()) == n0
     shows("3 selected")
     key("0")
+    shows("Move these 3 photos to the trash?")
     choose("Move to trash")
     shows("Moved 3 to the trash")
     shot("trash-2-done")
@@ -582,7 +585,7 @@ def copy_and_move():
     shows("2 selected")
     n = len(ls(CAMERA))
     m = len(ls(CHAT))
-    choose("Copy 2 to")
+    choose("Copy 2 to…")
     shows("Copy 2 to which folder?")
     shot("copy-1-folders")
     choose("DCIM/Camera")
@@ -591,10 +594,12 @@ def copy_and_move():
     home()
     go_section("WhatsApp Images")
     key("POUND", "DPAD_RIGHT", "DPAD_CENTER")
-    choose("Move 2 to")
+    choose("Move 2 to…")
     shows("Move 2 to which folder?")
     choose("DCIM/Camera")
-    shows("Moved 2")
+    said = shows("Moved 2")
+    assert "trash" not in said, said
+    shot("move-1-done")
     assert len(ls(CAMERA)) == n + 4 and len(ls(CHAT)) == m - 2
 
 

@@ -60,7 +60,7 @@
    "name": "08-trash-question",
    "keys": [
     "BACK",
-    "0"
+    "sh:input keyevent KEYCODE_0"
    ]
   },
   {
@@ -68,7 +68,6 @@
    "start": "am start -W -n com.shomer.gallery/.BrowseActivity --activity-clear-task",
    "keys": [
     "sleep 2",
-    "BACK",
     "DPAD_CENTER",
     "sleep 2",
     "POUND"
@@ -84,14 +83,14 @@
    "name": "11-edit",
    "keys": [
     "BACK",
-    "8",
+    "sh:input keyevent KEYCODE_8",
     "sleep 3"
    ]
   },
   {
    "name": "12-edit-leave",
    "keys": [
-    "9",
+    "sh:input keyevent KEYCODE_9",
     "sleep 1",
     "BACK"
    ]

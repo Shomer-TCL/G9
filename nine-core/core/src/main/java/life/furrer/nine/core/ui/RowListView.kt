@@ -27,7 +27,7 @@ interface RowBinder {
  *  a 2,000-contact list. There's no touch/fling handling: scrolling only ever follows
  *  [moveSelection], which is driven by the d-pad, so a plain recycling window keyed off the
  *  current scroll offset is enough — no velocity tracking needed. */
-class RowListView(context: Context) : ViewGroup(context) {
+class RowListView(context: Context) : ViewGroup(context), Repaints {
 
     private var binder: RowBinder? = null
     var selectedIndex: Int = 0
@@ -269,6 +269,12 @@ class RowListView(context: Context) : ViewGroup(context) {
             view.layout(0, top, viewportWidthPx, bottom)
         }
         invalidate()
+    }
+
+    /** Fresh rows in the new look, at the same place. */
+    override fun repaint() {
+        recycleAll()
+        refreshRows()
     }
 
     private fun recycleAll() {

@@ -173,6 +173,12 @@ open class BrowseActivity : NineActivity() {
         reloader.request()
     }
 
+    /** The cards' corners are painted on the page color. */
+    override fun onLookChanged() {
+        thumbs.clear()
+        gridView.refresh()
+    }
+
     override fun onPause() {
         fileMenu.cancelFolderRequest()
         okHold.cancel()

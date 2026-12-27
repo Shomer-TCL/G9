@@ -188,7 +188,7 @@ class RenameBox(context: Context) : FrameLayout(context) {
         imeOptions = EditorInfo.IME_ACTION_DONE
         textSize = 18f
         setTextColor(Palette.WHITE)
-        setBackgroundColor(Palette.DIVIDER)
+        Palette.fieldBackground(this)
         setPadding(dp(8), dp(6), dp(8), dp(6))
         setOnEditorActionListener { _, _, _ ->
             save()

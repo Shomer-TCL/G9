@@ -15,6 +15,7 @@ import life.furrer.nine.core.Nine
 import life.furrer.nine.core.NineSurface
 import life.furrer.nine.core.manual.ManualActivity
 import life.furrer.nine.core.prefs.BackupFlow
+import life.furrer.nine.core.prefs.Look
 import life.furrer.nine.core.prefs.NinePrefs
 import life.furrer.nine.core.ui.addSoftKeyBar
 import life.furrer.nine.core.ui.Dimens
@@ -111,17 +112,16 @@ abstract class NineSettingsActivity : NineActivity() {
     }
 
     private fun buildThemeSection(scope: SectionScope) {
-        scope.toggle(
-            label = "Look",
-            get = { NinePrefs.useLightTheme(this) },
+        scope.choice(
+            label = "Theme",
+            options = { Look.entries },
+            get = { NinePrefs.look(this) },
             set = { value ->
-                NinePrefs.setUseLightTheme(this, value)
-                // Every colour is read while views are built, so rebuild this screen; the
-                // others pick it up when they are next opened.
-                recreate()
+                value?.let { NinePrefs.setLook(this, it) }
+                // Repainted where it stands; the others do the same when they are next in front.
+                followLook()
             },
-            on = "light",
-            off = "dark",
+            render = { it.label },
         )
         scope.toggle(
             label = "Font",
@@ -201,6 +201,7 @@ abstract class NineSettingsActivity : NineActivity() {
      *  keypress — an answer TDLib or a server sends back later, or [onActivityResult] after a
      *  picker returns, neither of which retriggers [onResume]. */
     protected fun refresh() {
+        followLook() // an imported backup can change it
         render()
     }
 
@@ -213,6 +214,8 @@ abstract class NineSettingsActivity : NineActivity() {
             render()
         }
     }
+
+    override fun onLookChanged() = render()
 
     private fun render() {
         rowSpecs.forEachIndexed { index, spec ->

@@ -1,0 +1,161 @@
+{
+ "setup": [
+  "pm grant com.shomer.gallery android.permission.READ_EXTERNAL_STORAGE"
+ ],
+ "screens": [
+  {
+   "name": "01-grid",
+   "start": "am start -W -n com.shomer.gallery/.BrowseActivity --activity-clear-task",
+   "keys": [
+    "sleep 3",
+    "DPAD_RIGHT"
+   ]
+  },
+  {
+   "name": "02-menu",
+   "keys": [
+    "MENU"
+   ]
+  },
+  {
+   "name": "03-menu-lower",
+   "keys": [
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN"
+   ]
+  },
+  {
+   "name": "04-ticked",
+   "keys": [
+    "BACK",
+    "POUND",
+    "DPAD_RIGHT",
+    "DPAD_CENTER"
+   ]
+  },
+  {
+   "name": "05-ticked-switched",
+   "keys": [
+    "sh:if cmd uimode night | grep -q yes; then cmd uimode night no; else cmd uimode night yes; fi",
+    "sleep 3"
+   ]
+  },
+  {
+   "name": "06-ticked-menu-switched",
+   "keys": [
+    "MENU"
+   ]
+  },
+  {
+   "name": "07-back-again",
+   "keys": [
+    "sh:if cmd uimode night | grep -q yes; then cmd uimode night no; else cmd uimode night yes; fi",
+    "sleep 3"
+   ]
+  },
+  {
+   "name": "08-trash-question",
+   "keys": [
+    "BACK",
+    "0"
+   ]
+  },
+  {
+   "name": "09-viewer",
+   "start": "am start -W -n com.shomer.gallery/.BrowseActivity --activity-clear-task",
+   "keys": [
+    "sleep 2",
+    "BACK",
+    "DPAD_CENTER",
+    "sleep 2",
+    "POUND"
+   ]
+  },
+  {
+   "name": "10-viewer-menu",
+   "keys": [
+    "MENU"
+   ]
+  },
+  {
+   "name": "11-edit",
+   "keys": [
+    "BACK",
+    "8",
+    "sleep 3"
+   ]
+  },
+  {
+   "name": "12-edit-leave",
+   "keys": [
+    "9",
+    "sleep 1",
+    "BACK"
+   ]
+  },
+  {
+   "name": "13-settings",
+   "start": "am start -W -n com.shomer.gallery/.SettingsActivity",
+   "keys": [
+    "sleep 1"
+   ]
+  },
+  {
+   "name": "14-settings-2",
+   "keys": [
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN"
+   ]
+  },
+  {
+   "name": "15-settings-theme-light",
+   "keys": [
+    "DPAD_CENTER",
+    "sleep 1"
+   ]
+  },
+  {
+   "name": "16-settings-theme-dark",
+   "keys": [
+    "DPAD_CENTER",
+    "sleep 1"
+   ]
+  },
+  {
+   "name": "17-settings-theme-system",
+   "keys": [
+    "DPAD_CENTER",
+    "sleep 1"
+   ]
+  },
+  {
+   "name": "18-settings-lower",
+   "keys": [
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN"
+   ]
+  },
+  {
+   "name": "19-help",
+   "keys": [
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN"
+   ]
+  },
+  {
+   "name": "20-folders",
+   "start": "am start -W -n com.shomer.gallery/.FoldersActivity",
+   "keys": [
+    "sleep 2",
+    "DPAD_DOWN"
+   ]
+  }
+ ]
+}

@@ -26,7 +26,7 @@ NineTailsFlip, which uses the look and keys of Timo Furrer's
   Android 10 has no trash, so delete is for good after a confirm.
 - Opens photos and videos other apps hand over, lets other apps pick one or several
   (`GET_CONTENT`, `PICK`), and registers as the phone's gallery.
-- Light look by default (dark look in Settings).
+- A light and a dark look; it follows the phone's setting unless one is picked in Settings.
 - No Internet permission and no update checker.
 
 ## Keys

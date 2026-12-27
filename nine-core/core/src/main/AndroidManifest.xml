@@ -2,16 +2,19 @@
     <application>
         <activity
             android:name="life.furrer.nine.core.manual.ManualActivity"
+            android:configChanges="uiMode"
             android:exported="false"
             android:windowSoftInputMode="stateAlwaysHidden"
-            android:theme="@style/Theme.Nine" />
+            android:theme="@style/Theme.Nine.Start" />
         <activity
             android:name="life.furrer.nine.core.ui.DatePickerActivity"
+            android:configChanges="uiMode"
             android:exported="false"
-            android:theme="@style/Theme.Nine" />
+            android:theme="@style/Theme.Nine.Start" />
         <activity
             android:name="life.furrer.nine.core.ui.ColorPickerActivity"
+            android:configChanges="uiMode"
             android:exported="false"
-            android:theme="@style/Theme.Nine" />
+            android:theme="@style/Theme.Nine.Start" />
     </application>
 </manifest>

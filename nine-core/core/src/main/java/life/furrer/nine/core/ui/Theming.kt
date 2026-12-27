@@ -1,6 +1,12 @@
 package life.furrer.nine.core.ui
 
 import android.app.Activity
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.TextView
 import life.furrer.nine.core.R
 import life.furrer.nine.core.prefs.NinePrefs
 
@@ -13,12 +19,33 @@ fun Activity.applyConfiguredTheme(): Boolean {
     val useMonospace = NinePrefs.useMonospaceFont(this)
     val light = NinePrefs.useLightTheme(this)
     Palette.light = light
-    when {
-        light && useMonospace -> setTheme(R.style.Theme_Nine_Light_Monospace)
-        light -> setTheme(R.style.Theme_Nine_Light)
-        useMonospace -> setTheme(R.style.Theme_Nine_Monospace)
-    }
+    setTheme(
+        when {
+            light && useMonospace -> R.style.Theme_Nine_Light_Monospace
+            light -> R.style.Theme_Nine_Light
+            useMonospace -> R.style.Theme_Nine_Monospace
+            else -> R.style.Theme_Nine
+        },
+    )
     return useMonospace
+}
+
+/** A view that keeps colors of its own (in a Paint, or by which row is focused) and takes them
+ *  from [Palette] again when the look changes under an open screen. */
+interface Repaints {
+    fun repaint()
+}
+
+/** Gives every view below this one the other look's colors in place, so nothing typed, chosen,
+ *  scrolled or playing is lost. [Palette.light] already is the new look. */
+internal fun View.repaintTree(colors: Map<Int, Int>) {
+    (background as? ColorDrawable)?.color?.let(colors::get)?.let(::setBackgroundColor)
+    if (this is TextView) colors[currentTextColor]?.let(::setTextColor)
+    if (this is EditText && background is GradientDrawable) Palette.fieldBackground(this)
+    if (this is ViewGroup) for (i in 0 until childCount) getChildAt(i).repaintTree(colors)
+    // After its children: it may style some of them itself.
+    if (this is Repaints) repaint()
+    invalidate()
 }
 
 /** setTheme() only affects views created afterward, so an activity that stays alive in the

@@ -1,4 +1,14 @@
 <resources>
+    <!-- Only the first moment of a screen, before NineActivity sets the chosen look: the page color
+         the phone's own setting asks for. -->
+    <style name="Theme.Nine.Start" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/nine_start</item>
+        <item name="android:statusBarColor">@color/nine_start</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowLightStatusBar">@bool/nine_start_light</item>
+    </style>
+
     <style name="Theme.Nine" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/shomer_bg</item>
         <item name="android:statusBarColor">@color/shomer_bg</item>
@@ -34,8 +44,8 @@
         <item name="android:textViewStyle">@style/NineTextViewStyle.Monospace</item>
     </style>
 
-    <!-- The light look (Palette.light), the default in this build: warm paper background, dark
-         text. Chosen in Settings → Theme → Look. -->
+    <!-- The light look (Palette.light), one of the two: warm paper background, dark
+         text. Chosen in Settings → Theme. -->
     <style name="Theme.Nine.Light" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/nine_paper</item>
         <item name="android:statusBarColor">@color/nine_paper</item>

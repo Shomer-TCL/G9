@@ -1,0 +1,58 @@
+name: Theme pictures
+
+# Manual only. The main screens in Light and in Dark on the Android 11 emulator, to look at.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pictures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platform-tools platforms;android-36'
+      - uses: gradle/actions/wrapper-validation@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - name: Build
+        run: ./gradlew --no-daemon :app:assembleDebug
+      - run: sudo apt-get update -q && sudo apt-get install -y -q python3-pil ffmpeg
+      - name: Allow runner group to use KVM
+        run: |
+          sudo chown root:"$(id -gn)" /dev/kvm
+          sudo chmod 0660 /dev/kvm
+      - name: Free runner disk for the emulator
+        # The emulator needs about 7.4 GB for its default data partition; runners now
+        # have 4-7 GB free. Drop preinstalled toolchains this job never uses.
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost "$AGENT_TOOLSDIRECTORY/CodeQL"; df -h /
+      - name: Exercise the installed app on Android 11
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: default
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: |
+            adb root; sleep 3; adb wait-for-device
+            adb shell wm size 240x320; adb shell wm density 120
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            python3 .github/theme/fixtures.py
+            python3 .github/theme/theme_pics.py com.shomer.gallery .github/theme/plan.json theme-out
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: theme-pictures
+          path: theme-out/
+          retention-days: 5

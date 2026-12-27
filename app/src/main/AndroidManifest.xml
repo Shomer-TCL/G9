@@ -21,7 +21,7 @@
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:theme="@style/Theme.Nine"
+        android:theme="@style/Theme.Nine.Start"
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -31,6 +31,7 @@
              for apps that ask Android to open one. -->
         <activity
             android:name=".BrowseActivity"
+            android:configChanges="uiMode"
             android:exported="true"
             android:launchMode="singleTop"
             android:windowSoftInputMode="stateAlwaysHidden">
@@ -49,6 +50,7 @@
              message to attach it to, a contact picture). -->
         <activity
             android:name=".PickActivity"
+            android:configChanges="uiMode"
             android:exported="true"
             android:windowSoftInputMode="stateAlwaysHidden">
             <intent-filter>
@@ -70,6 +72,7 @@
 
         <activity
             android:name=".FoldersActivity"
+            android:configChanges="uiMode"
             android:exported="false"
             android:windowSoftInputMode="stateAlwaysHidden" />
 
@@ -77,6 +80,7 @@
              hands over. -->
         <activity
             android:name=".ViewerActivity"
+            android:configChanges="uiMode"
             android:exported="true"
             android:windowSoftInputMode="stateAlwaysHidden">
             <intent-filter>
@@ -92,11 +96,13 @@
 
         <activity
             android:name=".EditActivity"
+            android:configChanges="uiMode"
             android:exported="false"
             android:windowSoftInputMode="stateAlwaysHidden" />
 
         <activity
             android:name=".SettingsActivity"
+            android:configChanges="uiMode"
             android:exported="false" />
     </application>
 </manifest>

@@ -1,0 +1,4 @@
+<resources>
+    <color name="nine_start">#FF0B0E13</color>
+    <bool name="nine_start_light">false</bool>
+</resources>

@@ -21,12 +21,12 @@ private class MenuRow(context: Context, private val key: String) : TextView(cont
     private val keyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = 14f * resources.displayMetrics.scaledDensity
         textAlign = Paint.Align.RIGHT
-        color = Palette.GRAY_MUTED
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (key.isEmpty()) return
+        keyPaint.color = if (isSelected) Palette.FOCUS_TEXT else Palette.GRAY_MUTED
         val base = height / 2f - (keyPaint.ascent() + keyPaint.descent()) / 2
         canvas.drawText(key, width - dp(ROW_SIDE_PADDING_DP).toFloat(), base, keyPaint)
     }
@@ -54,7 +54,7 @@ private const val QUESTION_TOP_PADDING_DP = 10
  *  own key handling — the same "modal intercepts input first" shape as an AlertDialog, just
  *  drawn in-window instead of a separate window (needed so the screen behind stays visible,
  *  dimmed, rather than being covered opaquely). */
-class MenuSheet(context: Context) : FrameLayout(context) {
+class MenuSheet(context: Context) : FrameLayout(context), Repaints {
 
     private var items: List<MenuItem> = emptyList()
     private var selectedIndex: Int = 0
@@ -111,6 +111,11 @@ class MenuSheet(context: Context) : FrameLayout(context) {
             column,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM),
         )
+    }
+
+    override fun repaint() {
+        setBackgroundColor(if (Palette.light) SCRIM_COLOR_LIGHT else SCRIM_COLOR)
+        styleRows()
     }
 
     /** Shows [items], chosen with Up/Down and OK (this copy has no number-key picking). Callers

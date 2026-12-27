@@ -5,7 +5,7 @@ import android.graphics.Typeface
 import android.widget.TextView
 
 /** The suite's selection convention for a plain single-line row. Dark look (Shomer modern): rounded
- *  lighter fill with a blue outline, bold. Light look: dark text on a soft blue bar, bold, vs. plain dark gray. Rows with
+ *  lighter fill with a blue outline, bold. Light look: the same shape in soft blue with dark text. Rows with
  *  more than one styled element style themselves directly instead. */
 fun TextView.applyRowSelectionStyle(selected: Boolean) {
     setTextColor(if (selected) Palette.FOCUS_TEXT else Palette.GRAY_DIM)

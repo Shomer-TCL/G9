@@ -54,12 +54,10 @@ class MediaGridView(context: Context) : View(context) {
     private val headerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = sp(15f)
         typeface = Typeface.DEFAULT_BOLD
-        color = Palette.GRAY_DIM
     }
     private val countPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = sp(14f)
         textAlign = Paint.Align.RIGHT
-        color = Palette.GRAY_MUTED
     }
     private val badgePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = sp(14f)
@@ -69,7 +67,6 @@ class MediaGridView(context: Context) : View(context) {
     private val emptyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = sp(13f)
         textAlign = Paint.Align.CENTER
-        color = Palette.GRAY_MUTED
     }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -155,6 +152,8 @@ class MediaGridView(context: Context) : View(context) {
     }
 
     private fun drawHeader(canvas: Canvas, header: GalleryRow.DayHeader, top: Int) {
+        headerPaint.color = Palette.GRAY_DIM
+        countPaint.color = Palette.GRAY_MUTED
         val side = gap * 2f
         val base = top + headerHeight / 2f - (headerPaint.ascent() + headerPaint.descent()) / 2
         val count = if (header.count > 0) header.count.toString() else ""
@@ -175,6 +174,7 @@ class MediaGridView(context: Context) : View(context) {
                 canvas.drawBitmap(picture, null, cardRect, picturePaint)
             } else {
                 fill.color = Palette.DIVIDER
+                emptyPaint.color = Palette.GRAY_MUTED
                 canvas.drawRoundRect(card, corner, corner, fill)
                 canvas.drawText(
                     if (item.isVideo) "VIDEO" else item.mimeType.substringAfter('/').uppercase(Locale.ROOT).take(6),

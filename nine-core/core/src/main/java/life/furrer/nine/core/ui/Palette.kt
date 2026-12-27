@@ -5,10 +5,11 @@ import android.view.View
 import kotlin.math.roundToInt
 
 /** The colour system every Nine screen shares. The names are the original dark look's (BLACK is
- *  the background, WHITE the main text); [light] (off by default since modern-1, which uses the Shomer slate palette) swaps every role
+ *  the background, WHITE the main text); [light] swaps every role of the Shomer slate palette
  *  for a light look: warm paper background, near-black text and a soft blue focus bar, which
  *  reads better than white-on-black on a small flip-phone screen in daylight. [NineActivity]
- *  sets [light] from Settings → Theme before any view is built. */
+ *  sets [light] from Settings → Theme (by default the phone's own setting) before any view is
+ *  built, and again when it changes under an open screen. */
 object Palette {
     @JvmStatic var light: Boolean = true
 
@@ -25,8 +26,7 @@ object Palette {
     val DIVIDER: Int get() = if (light) 0xFFD6D0C4.toInt() else 0xFF2A313C.toInt()
     val GREEN: Int get() = if (light) 0xFF17703D.toInt() else 0xFF89E1A7.toInt()
     val RED: Int get() = if (light) 0xFFB3261E.toInt() else 0xFFCF6679.toInt()
-    /** The focused row's fill: a soft blue in the light look, none in the dark one (there the
-     *  focused row is lit white and underlined instead). */
+    /** The focused row's fill. */
     val FOCUS_BG: Int get() = if (light) 0xFFC9DCF2.toInt() else 0xFF1E2A3C.toInt()
     /** The focused row's text. */
     val FOCUS_TEXT: Int get() = if (light) 0xFF0A2540.toInt() else 0xFFFFFFFF.toInt()
@@ -42,8 +42,31 @@ object Palette {
         view.background = GradientDrawable().apply {
             cornerRadius = 10 * d
             setColor(FOCUS_BG)
-            if (!light) setStroke((2 * d).roundToInt(), ACCENT)
+            setStroke((2 * d).roundToInt(), ACCENT)
         }
+    }
+
+    /** A text box being typed in: its own fill, inside the same 2dp outline as a focused row. */
+    fun fieldBackground(view: View) {
+        val d = view.resources.displayMetrics.density
+        view.background = GradientDrawable().apply {
+            cornerRadius = 6 * d
+            setColor(DIVIDER)
+            setStroke((2 * d).roundToInt(), ACCENT)
+        }
+    }
+
+    /** What each page, text and line color of one look is in the other. The focus colors are left
+     *  out: a focused row is drawn afresh by whoever owns it. */
+    internal fun translation(toLight: Boolean): Map<Int, Int> {
+        fun all() = listOf(BLACK, WHITE, GRAY_DIM, GRAY_MUTED, GRAY_FAINT, DIVIDER, GREEN, RED)
+        val now = light
+        light = !toLight
+        val from = all()
+        light = toLight
+        val to = all()
+        light = now
+        return from.zip(to).toMap()
     }
 
     private const val PASTEL_MAX_SATURATION = 0.45

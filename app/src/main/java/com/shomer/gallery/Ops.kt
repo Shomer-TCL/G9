@@ -3,8 +3,11 @@ package com.shomer.gallery
 import android.icu.text.BreakIterator
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.text.InputType
+import android.util.Log
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -24,6 +27,10 @@ import life.furrer.nine.core.ui.Palette
 import life.furrer.nine.core.ui.SoftKeyBar
 import life.furrer.nine.core.ui.dp
 
+/** Shomer Settings and the action its Wallpapers page answers. */
+private const val SETTINGS = "com.shomer.settings"
+private const val SET_WALLPAPER = "com.shomer.settings.SET_WALLPAPER"
+
 /** Runs [work] off the main thread, then [done] with its answer back on it. */
 fun Activity.inBackground(work: () -> String?, done: (String?) -> Unit) {
     Thread {
@@ -36,7 +43,7 @@ fun Activity.inBackground(work: () -> String?, done: (String?) -> Unit) {
     }.start()
 }
 
-/** The menu rows that copy, move, rename, turn and set as wallpaper, shared by the list and the
+/** The menu rows that copy, move, rename, turn and hand over as wallpaper, shared by the list and the
  *  viewer. Each change that needs it gets the user's yes first (Android 11+); [say] puts the
  *  outcome in the hint bar and [changed] runs after anything that changed the files. */
 class FileMenu(
@@ -79,20 +86,22 @@ class FileMenu(
     fun rotate(item: GalleryItem, clockwise: Boolean, after: () -> Unit = {}) =
         run(if (clockwise) "Turned right" else "Turned left", listOf(item), after) { MediaOps.rotate(activity, item, clockwise) }
 
+    /** The phone's Settings holds the lock and outer screen pictures: it opens with this photo and
+     *  asks which one it is for. */
     fun wallpaper(item: GalleryItem) {
-        menuSheet.show(
-            listOf(
-                MenuItem("Home screen") { setWall(item, MediaOps.WALL_HOME) },
-                MenuItem("Lock screen") { setWall(item, MediaOps.WALL_LOCK) },
-                MenuItem("Both") { setWall(item, MediaOps.WALL_BOTH) },
-            ),
-            "Set as wallpaper for",
-        )
-    }
-
-    private fun setWall(item: GalleryItem, which: Int) {
-        say("Setting the wallpaper…")
-        activity.inBackground({ MediaOps.setWallpaper(activity, item, which) }) { say(it ?: "Wallpaper set") }
+        if (item.isVideo) return say("Only a photo can be the wallpaper")
+        val intent = Intent(SET_WALLPAPER)
+            .setPackage(SETTINGS)
+            .setDataAndType(GalleryStore.contentUri(item), "image/*")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            activity.startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            say("Update the phone's Settings to set a wallpaper")
+        } catch (e: SecurityException) {
+            Log.w("G9", "wallpaper", e)
+            say("Settings couldn't open this photo")
+        }
     }
 
     private val folderRequests = FolderPickerRequests()

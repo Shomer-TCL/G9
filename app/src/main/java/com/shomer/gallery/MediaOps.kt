@@ -1,6 +1,5 @@
 package com.shomer.gallery
 
-import android.app.WallpaperManager
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
@@ -18,8 +17,8 @@ import dev.g9.kit.GalleryItem
 import dev.g9.kit.GalleryStore
 import java.io.File
 
-/** The changes G9 makes to photos and videos: rotate, save an edit, rename, copy, move, set as
- *  wallpaper, and (Android 10 only, which has no trash) delete. Blocking: run on a background
+/** The changes G9 makes to photos and videos: rotate, save an edit, rename, copy, move,
+ *  and (Android 10 only, which has no trash) delete. Blocking: run on a background
  *  thread. Each returns null when it worked, else a short reason to show in the hint bar.
  *
  *  On Android 11+ the caller first gets the user's yes through [WriteGate] (Android's own
@@ -231,29 +230,6 @@ object MediaOps {
         found += listOf("DCIM/Camera/", "Pictures/", if (isVideo) "Movies/" else "DCIM/")
         val allowed = if (isVideo) listOf("DCIM/", "Movies/", "Pictures/") else listOf("DCIM/", "Pictures/")
         return found.filter { path -> allowed.any { path.startsWith(it) } }.sortedBy { it.lowercase() }
-    }
-
-    // ── Wallpaper ───────────────────────────────────────────────────────────────────────────
-
-    const val WALL_HOME = 1
-    const val WALL_LOCK = 2
-    const val WALL_BOTH = 3
-
-    fun setWallpaper(context: Context, item: GalleryItem, which: Int): String? {
-        if (item.isVideo) return "only a photo can be the wallpaper"
-        return try {
-            val flags = (if (which and WALL_HOME != 0) WallpaperManager.FLAG_SYSTEM else 0) or
-                (if (which and WALL_LOCK != 0) WallpaperManager.FLAG_LOCK else 0)
-            val manager = WallpaperManager.getInstance(context)
-            if (!manager.isWallpaperSupported || !manager.isSetWallpaperAllowed) return "this phone doesn't allow changing the wallpaper"
-            // Decoded upright first: the wallpaper service ignores a JPEG's orientation tag.
-            val bitmap = decodeFull(context, GalleryStore.contentUri(item), maxSide = 2048) ?: return "couldn't read the photo"
-            manager.setBitmap(bitmap, null, true, flags)
-            null
-        } catch (e: Exception) {
-            Log.w("G9", "wallpaper", e)
-            "couldn't set it: ${reason(e)}"
-        }
     }
 
     // ── Delete (Android 10) ─────────────────────────────────────────────────────────────────

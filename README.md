@@ -21,7 +21,7 @@ NineTailsFlip, which uses the look and keys of Timo Furrer's
   them. The question before trashing says how many.
 - Crop with a box moved and sized by the keys, turn and flip; save as a copy or, after a
   question, over the original. Also
-  rename, copy to / move to a folder, set as wallpaper (home, lock or both).
+  rename, copy to / move to a folder, set as wallpaper (opens the phone's Settings, for the lock or the outer screen).
 - Android 11 and later: items go to Android's trash and can be restored.
   Android 10 has no trash, so delete is for good after a confirm.
 - Opens photos and videos other apps hand over, lets other apps pick one or several

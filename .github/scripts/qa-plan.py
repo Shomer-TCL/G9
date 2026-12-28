@@ -226,6 +226,13 @@ def extract_verified_archive(archive, scratch, expected_digest):
                 shutil.copyfileobj(f, out)
 
 
+def artifact_auth_config(token):
+    # GitHub may change token formats. Accept RFC 6750 bearer token characters,
+    # while rejecting control characters and curl-config escape delimiters.
+    require(re.fullmatch(r"[A-Za-z0-9._~+/\-]+=*", token), "Missing authenticated artifact access")
+    return f'header = "Authorization: Bearer {token}"\n'.encode()
+
+
 def download_host_repair_archive(repo, scratch):
     response = json.loads(command("gh", "api",
         f"repos/{repo}/actions/runs/{HOST_REPAIR_RUN}/artifacts?name={ARTIFACT}&per_page=100"))
@@ -243,9 +250,7 @@ def download_host_repair_archive(repo, scratch):
     # standard redirect handling (no --location-trusted: the API bearer is
     # not forwarded across hosts). Pass the header on stdin rather than in
     # command-line arguments or logs; verify the exact archive before extraction.
-    token = os.environ.get("GH_TOKEN", "")
-    require(re.fullmatch(r"[A-Za-z0-9_]+", token), "Missing authenticated artifact access")
-    config = f'header = "Authorization: Bearer {token}"\n'.encode()
+    config = artifact_auth_config(os.environ.get("GH_TOKEN", ""))
     with archive.open("xb") as out:
         subprocess.run(("curl", "--fail", "--silent", "--show-error", "--location", "--retry", "2",
                         "--proto", "=https", "--proto-redir", "=https", "--config", "-",

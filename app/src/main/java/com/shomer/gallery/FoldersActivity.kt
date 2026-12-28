@@ -31,6 +31,8 @@ import life.furrer.nine.core.ui.MenuItem
 import life.furrer.nine.core.ui.MenuSheet
 import life.furrer.nine.core.ui.NineActivity
 import life.furrer.nine.core.ui.Palette
+import life.furrer.nine.core.ui.TextRole
+import life.furrer.nine.core.ui.applyRole
 import life.furrer.nine.core.ui.RowBinder
 import life.furrer.nine.core.ui.RowListView
 import life.furrer.nine.core.ui.dp
@@ -131,12 +133,11 @@ class FoldersActivity : NineActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        thumbs = ThumbnailLoader(this, dp(THUMB_DP)) { rowListView.notifyDataChanged() }
+        thumbs = ThumbnailLoader(this, dp(THUMB_DP)) { rowListView.refreshVisibleContent() }
         watcher = ProviderWatcher(this, GalleryStore.CHANGES) { reloader.request() }
         title = TextView(this).apply {
-            textSize = 18f
-            setTextColor(Palette.WHITE)
-            setPadding(dp(Dimens.SIDE_PADDING_DP), dp(10), dp(Dimens.SIDE_PADDING_DP), dp(6))
+            applyRole(TextRole.TITLE)
+            setPadding(dp(Dimens.SIDE_PADDING_DP), dp(8), dp(Dimens.SIDE_PADDING_DP), dp(6))
             text = "Folders"
         }
         rowListView = RowListView(this).apply { setBinder(binder) }
@@ -203,6 +204,7 @@ class FoldersActivity : NineActivity() {
         okHold.cancel()
         menuSheet.hide()
         rows = emptyList()
+        thumbs.rowOf = emptyMap()
         thumbs.clear()
         rowListView.notifyDataChanged()
     }
@@ -232,10 +234,20 @@ class FoldersActivity : NineActivity() {
                 emptyList()
             }
         loaded = true
+        thumbs.rowOf = buildMap {
+            rows.forEachIndexed { index, row ->
+                val item = when (row) {
+                    is Row.Folder -> row.folder.newest
+                    is Row.Trash -> row.newest
+                }
+                item?.let { put(it.id, index) }
+            }
+        }
         rowListView.notifyDataChanged()
         focusInRefreshedFolders(previousFocus, rows.map { it.selectionKey })?.let(rowListView::setSelectedIndex)
         if (previousFocus != rows.getOrNull(rowListView.selectedIndex)?.selectionKey) okHold.cancel()
         thumbs.focusRow = rowListView.selectedIndex
+        rowListView.refreshVisibleContent()
         status.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
         if (rows.isEmpty()) status.text = "No photos or videos on this phone"
     }

@@ -14,7 +14,10 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.shomer.gallery.dpad.OkHold
 import com.shomer.gallery.dpad.isOk
-import dev.g9.kit.GRID_COLUMNS
+import dev.g9.kit.GRID_GAP_DP
+import dev.g9.kit.GRID_GUTTER_DP
+import dev.g9.kit.GRID_CORNER_DP
+import dev.g9.kit.gridCardSide
 import dev.g9.kit.GalleryGroup
 import dev.g9.kit.MediaGridView
 import dev.g9.kit.buildGroupedRows
@@ -32,14 +35,14 @@ import life.furrer.nine.core.ui.MenuItem
 import life.furrer.nine.core.ui.MenuSheet
 import life.furrer.nine.core.ui.NineActivity
 import life.furrer.nine.core.ui.Palette
+import life.furrer.nine.core.ui.TextRole
+import life.furrer.nine.core.ui.applyRole
 import life.furrer.nine.core.ui.PermissionScreen
 import life.furrer.nine.core.ui.dp
 import life.furrer.nine.core.util.ProviderWatcher
 import life.furrer.nine.core.util.Reloader
 
 
-private const val CARD_GAP_DP = 4
-private const val CARD_CORNER_DP = 8
 
 /** Photos and videos as cards — all of them (the launcher entry), one folder, or the trash — in
  *  sections by type, day, week or month. Several can be ticked and then shared, trashed, copied or
@@ -88,20 +91,20 @@ open class BrowseActivity : NineActivity() {
         scope = Scope.from(intent)
         group = Prefs.group(this)
         selecting = pick?.multiple == true
-        val gap = dp(CARD_GAP_DP)
-        val cardSide = (resources.displayMetrics.widthPixels - gap) / GRID_COLUMNS - gap
-        val corner = dp(CARD_CORNER_DP).toFloat()
-        thumbs = ThumbnailLoader(this, cardSide, cacheSize = THUMBS_KEPT, windowRows = THUMBS_NEAR) { gridView.refresh() }
+        val cardSide = gridCardSide(resources.displayMetrics.widthPixels, dp(GRID_GUTTER_DP), dp(GRID_GAP_DP))
+        val corner = dp(GRID_CORNER_DP).toFloat()
+        thumbs = ThumbnailLoader(this, cardSide, cacheSize = THUMBS_KEPT, windowRows = THUMBS_NEAR) { gridView.refreshThumbnails() }
         watcher = ProviderWatcher(this, GalleryStore.CHANGES) { reloader.request() }
 
         title = TextView(this).apply {
-            textSize = 18f
+            applyRole(TextRole.TITLE)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Palette.WHITE)
         }
         subtitle = TextView(this).apply {
-            textSize = 14f
+            textSize = 12f
+            includeFontPadding = false
             maxLines = 1
             setTextColor(Palette.GRAY_MUTED)
             setPadding(dp(8), 0, 0, 0)
@@ -109,16 +112,20 @@ open class BrowseActivity : NineActivity() {
         val heading = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(4), dp(8), dp(4))
+            setPadding(dp(10), dp(7), dp(10), dp(5))
             addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(subtitle)
         }
         gridView = MediaGridView(this).apply {
-            thumbnail = { item -> thumbs.get(item) { cardThumbnail(it, cardSide, corner) } }
+            thumbnail = { item ->
+                val page = Palette.BLACK
+                val under = Palette.SURFACE_ALT
+                thumbs.get(item) { cardThumbnail(it, cardSide, corner, page, under) }
+            }
             isMarked = marks::isMarked
         }
         status = TextView(this).apply {
-            textSize = 16f
+            textSize = 14f
             gravity = Gravity.CENTER
             setTextColor(Palette.GRAY_DIM)
             text = "Loading…"
@@ -176,6 +183,7 @@ open class BrowseActivity : NineActivity() {
     /** The cards' corners are painted on the page color. */
     override fun onLookChanged() {
         thumbs.clear()
+        gridView.updateTypography()
         gridView.refresh()
     }
 

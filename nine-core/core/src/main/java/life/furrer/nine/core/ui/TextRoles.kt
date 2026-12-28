@@ -1,6 +1,6 @@
 package life.furrer.nine.core.ui
 
-import android.graphics.Color
+import android.graphics.Typeface
 import android.widget.TextView
 
 enum class TextRole { TITLE, ROW, META, SECTION, HINT }
@@ -13,9 +13,11 @@ enum class TextRole { TITLE, ROW, META, SECTION, HINT }
  *  [applyRowSelectionStyle] on top of this; [TextRole.ROW]'s own color is just the unselected
  *  baseline. */
 fun TextView.applyRole(role: TextRole) {
+    includeFontPadding = false
     when (role) {
         TextRole.TITLE -> {
             textSize = Dimens.TITLE_SP
+            setTypeface(typeface, Typeface.BOLD)
             setTextColor(Palette.WHITE)
         }
         TextRole.ROW -> {
@@ -28,6 +30,7 @@ fun TextView.applyRole(role: TextRole) {
         }
         TextRole.SECTION -> {
             textSize = Dimens.SECTION_SP
+            setTypeface(typeface, Typeface.BOLD)
             setTextColor(Palette.GRAY_MUTED)
             letterSpacing = Dimens.SECTION_LETTER_SPACING
         }

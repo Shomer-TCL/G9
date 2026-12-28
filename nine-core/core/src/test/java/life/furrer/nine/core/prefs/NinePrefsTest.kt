@@ -22,12 +22,12 @@ class NinePrefsTest {
     }
 
     @Test
-    fun `useMonospaceFont defaults to true and round-trips`() {
-        assertTrue(NinePrefs.useMonospaceFont(context))
-        NinePrefs.setUseMonospaceFont(context, false)
+    fun `useMonospaceFont defaults to proportional and preserves explicit choice`() {
         assertFalse(NinePrefs.useMonospaceFont(context))
         NinePrefs.setUseMonospaceFont(context, true)
         assertTrue(NinePrefs.useMonospaceFont(context))
+        NinePrefs.setUseMonospaceFont(context, false)
+        assertFalse(NinePrefs.useMonospaceFont(context))
     }
 
     @Test

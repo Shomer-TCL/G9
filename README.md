@@ -9,6 +9,11 @@ It is a modified version of [G9](https://github.com/NineTailsFlip/g9) by
 NineTailsFlip, which uses the look and keys of Timo Furrer's
 [Nine suite](https://git.sr.ht/~timofurrer/nine).
 
+**Appearance.** G9 uses Shomer's Modern 1 slate/blue palette in both dark and light looks, rounded
+cards with a strong keypad focus outline, and the standard proportional Android font by default.
+The optional monospace and Follow system / Shomer Light / Shomer Dark choices remain in Settings;
+saved explicit font choices stay intact. Photos and videos retain a black viewing stage.
+
 ## What it does
 
 - Home shows up to the newest 5,000 photos and videos Android lets it see as cards,

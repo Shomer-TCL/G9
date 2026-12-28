@@ -16,9 +16,8 @@ import android.text.TextUtils
 import android.view.View
 import java.util.Locale
 import life.furrer.nine.core.ui.Palette
+import life.furrer.nine.core.prefs.NinePrefs
 import life.furrer.nine.core.ui.dp
-
-const val GRID_COLUMNS = 3
 
 /** Photos and videos as cards, [GRID_COLUMNS] across, under section headers. It draws the few
  *  cards on the screen itself (no view per card) and asks [thumbnail] for each picture when it
@@ -42,30 +41,32 @@ class MediaGridView(context: Context) : View(context) {
     var selectedIndex: Int = -1
         private set
 
-    private val headerHeight = context.dp(26)
-    private val gap = context.dp(4)
-    private val corner = context.dp(8).toFloat()
-    private val outline = context.dp(4).toFloat()
+    private val headerHeight = context.dp(24)
+    private val gap = context.dp(GRID_GAP_DP)
+    private val gutter = context.dp(GRID_GUTTER_DP)
+    private val corner = context.dp(GRID_CORNER_DP).toFloat()
+    private val outline = context.dp(2).toFloat()
     private var scroll = 0
 
     /** Each line's top, and at the end the height of everything. */
     private var tops = IntArray(1)
+    private var sectionAtLine = emptyArray<String?>()
 
     private val headerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = sp(15f)
+        textSize = sp(13f)
         typeface = Typeface.DEFAULT_BOLD
     }
     private val countPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = sp(14f)
+        textSize = sp(12f)
         textAlign = Paint.Align.RIGHT
     }
     private val badgePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = sp(14f)
+        textSize = sp(12f)
         typeface = Typeface.DEFAULT_BOLD
         color = 0xFFFFFFFF.toInt()
     }
     private val emptyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = sp(13f)
+        textSize = sp(11f)
         textAlign = Paint.Align.CENTER
     }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -77,12 +78,24 @@ class MediaGridView(context: Context) : View(context) {
 
     init {
         isFocusable = false
+        updateTypography()
+    }
+
+    fun updateTypography() {
+        val regular = if (NinePrefs.useMonospaceFont(context)) Typeface.MONOSPACE else Typeface.SANS_SERIF
+        val bold = Typeface.create(regular, Typeface.BOLD)
+        headerPaint.typeface = bold
+        countPaint.typeface = regular
+        badgePaint.typeface = bold
+        emptyPaint.typeface = regular
+        invalidate()
     }
 
     private fun sp(value: Float) = value * resources.displayMetrics.scaledDensity
 
     /** The side of one card, gaps included; 0 before the first layout. */
-    private val cell: Int get() = (width - gap) / GRID_COLUMNS
+    private val cardSide: Int get() = gridCardSide(width, gutter, gap)
+    private val cell: Int get() = cardSide + gap
 
     /** How many whole lines of cards fit: what a page key moves by. */
     val pageLines: Int get() = if (cell <= 0) 1 else (height / cell).coerceAtLeast(1)
@@ -111,10 +124,20 @@ class MediaGridView(context: Context) : View(context) {
         invalidate()
     }
 
+    /** Thumbnail results affect pixels only, not the accessibility description
+     * or logical selection. Coalesced by the loader and next display frame. */
+    fun refreshThumbnails() = postInvalidateOnAnimation()
+
     private fun measureLines() {
         val lines = grid.lines
         tops = IntArray(lines.size + 1)
-        for (i in lines.indices) tops[i + 1] = tops[i] + if (lines[i].isHeader) headerHeight else cell
+        sectionAtLine = arrayOfNulls(lines.size)
+        var section: String? = null
+        for (i in lines.indices) {
+            if (lines[i].isHeader) section = (grid.rows[lines[i].first] as GalleryRow.DayHeader).label
+            sectionAtLine[i] = section
+            tops[i + 1] = tops[i] + if (lines[i].isHeader) headerHeight else cell
+        }
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -154,10 +177,10 @@ class MediaGridView(context: Context) : View(context) {
     private fun drawHeader(canvas: Canvas, header: GalleryRow.DayHeader, top: Int) {
         headerPaint.color = Palette.GRAY_DIM
         countPaint.color = Palette.GRAY_MUTED
-        val side = gap * 2f
+        val side = gutter.toFloat()
         val base = top + headerHeight / 2f - (headerPaint.ascent() + headerPaint.descent()) / 2
         val count = if (header.count > 0) header.count.toString() else ""
-        val room = width - 3 * side - countPaint.measureText(count)
+        val room = (width - 3 * side - countPaint.measureText(count)).coerceAtLeast(0f)
         val label = TextUtils.ellipsize(header.label, headerPaint, room, TextUtils.TruncateAt.END)
         canvas.drawText(label, 0, label.length, side, base, headerPaint)
         canvas.drawText(count, width - side, base, countPaint)
@@ -166,14 +189,14 @@ class MediaGridView(context: Context) : View(context) {
     private fun drawCards(canvas: Canvas, line: GalleryGrid.Line, top: Int) {
         for (i in line.first..line.last) {
             val item = grid.item(i) ?: continue
-            val left = gap + (i - line.first) * cell
-            cardRect.set(left, top + gap, left + cell - gap, top + cell)
+            val left = gutter + (i - line.first) * cell
+            cardRect.set(left, top + gap, left + cardSide, top + gap + cardSide)
             card.set(cardRect)
             val picture = thumbnail(item)
             if (picture != null) {
                 canvas.drawBitmap(picture, null, cardRect, picturePaint)
             } else {
-                fill.color = Palette.DIVIDER
+                fill.color = Palette.SURFACE_ALT
                 emptyPaint.color = Palette.GRAY_MUTED
                 canvas.drawRoundRect(card, corner, corner, fill)
                 canvas.drawText(
@@ -181,6 +204,11 @@ class MediaGridView(context: Context) : View(context) {
                     card.centerX(), card.centerY(), emptyPaint,
                 )
             }
+            // Thin neutral border separates light photos from light cards;
+            // the selected one is an unmistakable blue 2dp ring.
+            stroke.color = Palette.DIVIDER
+            stroke.strokeWidth = context.dp(1).toFloat()
+            canvas.drawRoundRect(card, corner, corner, stroke)
             if (item.isVideo) drawVideoMark(canvas, item)
             if (selecting) drawTick(canvas, isMarked(item.id))
             if (i == selectedIndex) drawFocus(canvas)
@@ -209,7 +237,10 @@ class MediaGridView(context: Context) : View(context) {
         canvas.drawPath(shape, fill)
         if (item.durationMs > 0) {
             val base = middle - (badgePaint.ascent() + badgePaint.descent()) / 2
-            canvas.drawText(Format.duration((item.durationMs / 1000).toInt()), left + side + gap, base, badgePaint)
+            val start = left + side + gap
+            val room = (card.right - gap - start).coerceAtLeast(0f)
+            val label = TextUtils.ellipsize(Format.duration((item.durationMs / 1000).toInt()), badgePaint, room, TextUtils.TruncateAt.END)
+            canvas.drawText(label, 0, label.length, start, base, badgePaint)
         }
     }
 
@@ -238,7 +269,7 @@ class MediaGridView(context: Context) : View(context) {
     private fun drawFocus(canvas: Canvas) {
         stroke.color = Palette.ACCENT
         stroke.strokeWidth = outline
-        card.inset(outline / 2 - gap / 2f, outline / 2 - gap / 2f)
+        card.inset(outline / 2, outline / 2)
         canvas.drawRoundRect(card, corner, corner, stroke)
         // A thin light line inside, so the outline also shows on a blue picture.
         card.inset(outline / 2, outline / 2)
@@ -256,7 +287,7 @@ class MediaGridView(context: Context) : View(context) {
             listOfNotNull(
                 item.displayName,
                 if (item.isVideo) "video ${Format.duration((item.durationMs / 1000).toInt())}" else "photo",
-                (selectedIndex downTo 0).firstNotNullOfOrNull { grid.rows[it] as? GalleryRow.DayHeader }?.label,
+                sectionAtLine.getOrNull(grid.line(selectedIndex)),
                 if (!selecting) null else if (isMarked(item.id)) "ticked" else "not ticked",
             ).joinToString(", ")
         }
@@ -265,15 +296,15 @@ class MediaGridView(context: Context) : View(context) {
 
 /** [picture] cut to a square of [side] pixels with rounded corners on the screen's background, in
  *  two bytes a pixel: a screen of cards then costs a few hundred kilobytes. */
-fun cardThumbnail(picture: Bitmap, side: Int, corner: Float): Bitmap? {
+fun cardThumbnail(picture: Bitmap, side: Int, corner: Float, pageColor: Int, underColor: Int): Bitmap? {
     if (side <= 0 || picture.width <= 0 || picture.height <= 0) return null
     val source = if (picture.config == Bitmap.Config.HARDWARE) picture.copy(Bitmap.Config.ARGB_8888, false) ?: return null else picture
     val out = Bitmap.createBitmap(side, side, Bitmap.Config.RGB_565)
     val canvas = Canvas(out)
-    canvas.drawColor(Palette.BLACK)
+    canvas.drawColor(pageColor)
     val area = RectF(0f, 0f, side.toFloat(), side.toFloat())
     // Behind pictures with see-through parts.
-    canvas.drawRoundRect(area, corner, corner, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Palette.DIVIDER })
+    canvas.drawRoundRect(area, corner, corner, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = underColor })
     val scale = maxOf(side / source.width.toFloat(), side / source.height.toFloat())
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
     paint.shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {

@@ -166,16 +166,23 @@ class ViewerActivity : NineActivity() {
         }
         status = TextView(this).apply {
             textSize = 14f
+            includeFontPadding = false
+            setPadding(dp(12), dp(8), dp(12), dp(8))
             gravity = Gravity.CENTER
             // On the black photo stage in either look.
             setTextColor(0xFFCCCCCC.toInt())
             setShadowLayer(4f, 0f, 0f, 0xFF000000.toInt())
         }
         details = TextView(this).apply {
-            textSize = 13f
+            textSize = 12f
+            includeFontPadding = false
             setTextColor(0xFFFFFFFF.toInt())
-            setBackgroundColor(0xB3000000.toInt())
-            setPadding(dp(Dimens.SIDE_PADDING_DP), dp(10), dp(Dimens.SIDE_PADDING_DP), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(0xE6161B22.toInt()) // media overlay always dark for legibility
+                setStroke(dp(1), 0xFF3A4350.toInt())
+            }
+            setPadding(dp(Dimens.SIDE_PADDING_DP), dp(8), dp(Dimens.SIDE_PADDING_DP), dp(8))
             visibility = View.GONE
         }
         hintBar = HintBar(this)
@@ -191,7 +198,9 @@ class ViewerActivity : NineActivity() {
             addView(image, full)
             addView(video, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
             addView(status, FrameLayout.LayoutParams(full))
-            addView(details, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
+            addView(details, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply {
+                setMargins(dp(8), dp(8), dp(8), 0)
+            })
         }
         setContentView(
             FrameLayout(this).apply {

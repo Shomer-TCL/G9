@@ -5,6 +5,8 @@
         <item name="android:windowBackground">@color/nine_start</item>
         <item name="android:statusBarColor">@color/nine_start</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textViewStyle">@style/NineTextViewStyle.Proportional</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowLightStatusBar">@bool/nine_start_light</item>
     </style>
@@ -14,6 +16,8 @@
         <item name="android:statusBarColor">@color/shomer_bg</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:colorAccent">@color/shomer_accent</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textViewStyle">@style/NineTextViewStyle.Proportional</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:stateListAnimator">@null</item>
     </style>
@@ -21,6 +25,8 @@
     <!-- Matches the app's own black background + white/dim-gray text convention, instead of the
          default Material dark dialog's gray card and teal accent. Used for every AlertDialog. -->
     <style name="Theme.Nine.Dialog" parent="@android:style/Theme.Material.Dialog.NoActionBar">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textViewStyle">@style/NineTextViewStyle.Proportional</item>
         <item name="android:windowBackground">@color/shomer_surface</item>
         <item name="android:colorBackgroundFloating">@color/shomer_surface</item>
         <item name="android:textColorPrimary">@color/shomer_fg</item>
@@ -32,24 +38,32 @@
          android:textViewStyle attribute), so the optional monospace setting applies to every
          screen's text — including views rebuilt later (e.g. calendar rows) — without touching
          each TextView individually. -->
+    <style name="NineTextViewStyle.Proportional" parent="@android:style/Widget.TextView">
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+
     <style name="NineTextViewStyle.Monospace" parent="@android:style/Widget.TextView">
         <item name="android:fontFamily">monospace</item>
     </style>
 
     <style name="Theme.Nine.Monospace" parent="Theme.Nine">
+        <item name="android:fontFamily">monospace</item>
         <item name="android:textViewStyle">@style/NineTextViewStyle.Monospace</item>
     </style>
 
     <style name="Theme.Nine.Dialog.Monospace" parent="Theme.Nine.Dialog">
+        <item name="android:fontFamily">monospace</item>
         <item name="android:textViewStyle">@style/NineTextViewStyle.Monospace</item>
     </style>
 
-    <!-- The light look (Palette.light), one of the two: warm paper background, dark
+    <!-- The light look (Palette.light), one of the two: cool blue background, dark
          text. Chosen in Settings → Theme. -->
     <style name="Theme.Nine.Light" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/nine_paper</item>
         <item name="android:statusBarColor">@color/nine_paper</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textViewStyle">@style/NineTextViewStyle.Proportional</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:stateListAnimator">@null</item>
         <item name="android:textColorPrimary">@color/nine_ink</item>
@@ -58,18 +72,22 @@
     </style>
 
     <style name="Theme.Nine.Light.Monospace" parent="Theme.Nine.Light">
+        <item name="android:fontFamily">monospace</item>
         <item name="android:textViewStyle">@style/NineTextViewStyle.Monospace</item>
     </style>
 
     <style name="Theme.Nine.Dialog.Light" parent="@android:style/Theme.Material.Light.Dialog.NoActionBar">
-        <item name="android:windowBackground">@color/nine_paper</item>
-        <item name="android:colorBackgroundFloating">@color/nine_paper</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textViewStyle">@style/NineTextViewStyle.Proportional</item>
+        <item name="android:windowBackground">@color/nine_surface</item>
+        <item name="android:colorBackgroundFloating">@color/nine_surface</item>
         <item name="android:textColorPrimary">@color/nine_ink</item>
-        <item name="android:textColorSecondary">#FF3A3A3A</item>
+        <item name="android:textColorSecondary">#FF4C5B70</item>
         <item name="android:colorAccent">@color/nine_accent</item>
     </style>
 
     <style name="Theme.Nine.Dialog.Light.Monospace" parent="Theme.Nine.Dialog.Light">
+        <item name="android:fontFamily">monospace</item>
         <item name="android:textViewStyle">@style/NineTextViewStyle.Monospace</item>
     </style>
 </resources>

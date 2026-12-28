@@ -90,4 +90,24 @@ class PaletteTest {
         assertTrue(abs(g - rg) <= 1)
         assertTrue(abs(b - rb) <= 1)
     }
+    @Test
+    fun `gallery chrome follows launcher modern1 in both looks`() {
+        val old = Palette.light
+        try {
+            Palette.light = false
+            assertEquals(0xFF0B0E13.toInt(), Palette.BLACK)
+            assertEquals(0xFF161B22.toInt(), Palette.SURFACE)
+            assertEquals(0xFF3D8BFF.toInt(), Palette.ACCENT)
+            assertEquals(0xFF10141A.toInt(), Palette.SOFT_BAR)
+            val map = Palette.translation(true)
+            assertEquals(0xFFF1F7FD.toInt(), map[Palette.SURFACE])
+            assertEquals(false, Palette.light)
+            Palette.light = true
+            assertEquals(0xFFE2ECF7.toInt(), Palette.BLACK)
+            assertEquals(0xFFF1F7FD.toInt(), Palette.SURFACE)
+            assertEquals(0xFF1B57B0.toInt(), Palette.ACCENT)
+            assertEquals(0xFFCFDFF0.toInt(), Palette.SOFT_BAR)
+        } finally { Palette.light = old }
+    }
+
 }

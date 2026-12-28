@@ -26,6 +26,7 @@ private class MenuRow(context: Context, private val key: String) : TextView(cont
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (key.isEmpty()) return
+        keyPaint.typeface = typeface
         keyPaint.color = if (isSelected) Palette.FOCUS_TEXT else Palette.GRAY_MUTED
         val base = height / 2f - (keyPaint.ascent() + keyPaint.descent()) / 2
         canvas.drawText(key, width - dp(ROW_SIDE_PADDING_DP).toFloat(), base, keyPaint)
@@ -35,17 +36,17 @@ private class MenuRow(context: Context, private val key: String) : TextView(cont
 /** Black at ~82% opacity — leaves the content behind at roughly the ~18% visibility §9.6 calls
  *  for, without touching that content view's own alpha (and having to restore it on close). */
 private const val SCRIM_COLOR = 0xD2000000.toInt()
-/** A lighter dim for the light look, so the paper-coloured sheet still stands out. */
+/** A lighter dim for the light look, so the blue-white sheet still stands out. */
 private const val SCRIM_COLOR_LIGHT = 0x8C000000.toInt()
 /** The sheet never covers more than this share of the screen; longer menus scroll. */
 private const val MAX_HEIGHT_FRACTION = 0.8f
-private const val ROW_TEXT_SIZE_SP = 18f
+private const val ROW_TEXT_SIZE_SP = 14f
 private const val ROW_SIDE_PADDING_DP = Dimens.SIDE_PADDING_DP
 // Matches Dimens.ROW_VERTICAL_PADDING_DP, the same per-row padding every other list in the suite
 // uses — the menu previously used a much larger 10dp here, which read as oddly loose next to
 // those other rows.
 private const val ROW_VERTICAL_PADDING_DP = Dimens.ROW_VERTICAL_PADDING_DP
-private const val QUESTION_TEXT_SIZE_SP = 15f
+private const val QUESTION_TEXT_SIZE_SP = 14f
 private const val QUESTION_TOP_PADDING_DP = 10
 
 /** The menu overlay from §9.6, opened by the left soft key. Hosting activities must be FrameLayout-rooted so
@@ -102,7 +103,7 @@ class MenuSheet(context: Context) : FrameLayout(context), Repaints {
         val rule = View(context).apply { setBackgroundColor(Palette.DIVIDER) }
         column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Palette.BLACK)
+            setBackgroundColor(Palette.SURFACE)
             addView(rule, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)))
             addView(listScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(softKeys, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -144,9 +145,13 @@ class MenuSheet(context: Context) : FrameLayout(context), Repaints {
             val row = MenuRow(context, item.key).apply {
                 text = item.label
                 textSize = ROW_TEXT_SIZE_SP
-                setPadding(dp(ROW_SIDE_PADDING_DP), dp(ROW_VERTICAL_PADDING_DP), dp(ROW_SIDE_PADDING_DP), dp(ROW_VERTICAL_PADDING_DP))
+                includeFontPadding = false
+                minHeight = dp(34)
+                setPadding(dp(ROW_SIDE_PADDING_DP), dp(ROW_VERTICAL_PADDING_DP), dp(if (item.key.isBlank()) ROW_SIDE_PADDING_DP else 36), dp(ROW_VERTICAL_PADDING_DP))
             }
-            listContainer.addView(row)
+            listContainer.addView(row, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                setMargins(dp(6), dp(2), dp(6), dp(2))
+            })
         }
         styleRows()
         listScroll.scrollTo(0, 0)
@@ -158,7 +163,7 @@ class MenuSheet(context: Context) : FrameLayout(context), Repaints {
         items.forEachIndexed { index, item ->
             val row = listContainer.getChildAt(index) as? TextView ?: return@forEachIndexed
             row.isSelected = index == selectedIndex
-            row.applyRowSelectionStyle(selected = index == selectedIndex && item.enabled)
+            row.applyRowSelectionStyle(selected = index == selectedIndex && item.enabled, card = true, radiusDp = 10)
             if (!item.enabled) row.setTextColor(Palette.GRAY_FAINT)
         }
     }

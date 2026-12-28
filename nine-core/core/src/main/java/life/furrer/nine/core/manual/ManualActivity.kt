@@ -17,6 +17,8 @@ import life.furrer.nine.core.ui.addSoftKeyBar
 import life.furrer.nine.core.ui.Dimens
 import life.furrer.nine.core.ui.NineActivity
 import life.furrer.nine.core.ui.Palette
+import life.furrer.nine.core.ui.TextRole
+import life.furrer.nine.core.ui.applyRole
 import life.furrer.nine.core.ui.dp
 
 private const val ROW_SIDE_PADDING = 12
@@ -47,9 +49,8 @@ class ManualActivity : NineActivity() {
 
         val titleView = TextView(this).apply {
             text = title
-            textSize = Dimens.TITLE_SP
-            setTextColor(Palette.WHITE)
-            setPadding(ROW_SIDE_PADDING, 14, ROW_SIDE_PADDING, 10)
+            applyRole(TextRole.TITLE)
+            setPadding(dp(ROW_SIDE_PADDING), dp(12), dp(ROW_SIDE_PADDING), dp(10))
         }
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -68,8 +69,8 @@ class ManualActivity : NineActivity() {
                         text = body
                         textSize = Dimens.ROW_SP
                         setTextColor(Palette.GRAY_DIM)
-                        setLineSpacing(8f, 1f)
-                        setPadding(ROW_SIDE_PADDING, 0, ROW_SIDE_PADDING, 30)
+                        setLineSpacing(dp(4).toFloat(), 1f)
+                        setPadding(dp(ROW_SIDE_PADDING), 0, dp(ROW_SIDE_PADDING), dp(18))
                     },
                 )
             }
@@ -90,12 +91,12 @@ class ManualActivity : NineActivity() {
             text = description
             textSize = Dimens.ROW_SP
             setTextColor(Palette.GRAY_DIM)
-            setLineSpacing(4f, 1f)
+            setLineSpacing(dp(3).toFloat(), 1f)
         }
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.TOP
-            setPadding(ROW_SIDE_PADDING, 10, ROW_SIDE_PADDING, 10)
+            setPadding(dp(ROW_SIDE_PADDING), dp(8), dp(ROW_SIDE_PADDING), dp(8))
             // A heading ("— Cards —") has no description and takes the whole line.
             val width = if (description.isEmpty()) ViewGroup.LayoutParams.MATCH_PARENT else keyColumnWidth
             addView(keyView, LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -106,6 +107,7 @@ class ManualActivity : NineActivity() {
 
     private fun keyTextView() = TextView(this).apply {
         textSize = Dimens.ROW_SP
+        setTypeface(typeface, android.graphics.Typeface.BOLD)
         setTextColor(Palette.WHITE)
     }
 
@@ -118,7 +120,7 @@ class ManualActivity : NineActivity() {
             .maxOfOrNull { paint.measureText(it) }
             ?.let { kotlin.math.ceil(it).toInt() + 1 } ?: 0
         val cap = resources.displayMetrics.widthPixels / 2
-        return widestWord.coerceAtLeast(KEY_COLUMN_WIDTH).coerceAtMost(cap)
+        return widestWord.coerceAtLeast(dp(KEY_COLUMN_WIDTH)).coerceAtMost(cap)
     }
 
     /** Up/Down move the page a short fixed step (the page has nothing to focus), instead of

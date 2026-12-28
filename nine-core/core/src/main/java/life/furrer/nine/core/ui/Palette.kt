@@ -6,7 +6,7 @@ import kotlin.math.roundToInt
 
 /** The colour system every Nine screen shares. The names are the original dark look's (BLACK is
  *  the background, WHITE the main text); [light] swaps every role of the Shomer slate palette
- *  for a light look: warm paper background, near-black text and a soft blue focus bar, which
+ *  for a light look: cool blue background, navy text and a soft blue focus ring, which
  *  reads better than white-on-black on a small flip-phone screen in daylight. [NineActivity]
  *  sets [light] from Settings → Theme (by default the phone's own setting) before any view is
  *  built, and again when it changes under an open screen. */
@@ -14,24 +14,28 @@ object Palette {
     @JvmStatic var light: Boolean = true
 
     /** Background. */
-    val BLACK: Int get() = if (light) 0xFFF5F2EB.toInt() else 0xFF0B0E13.toInt()
+    val BLACK: Int get() = if (light) 0xFFE2ECF7.toInt() else 0xFF0B0E13.toInt()
     /** Main text, the selected row's text. */
-    val WHITE: Int get() = if (light) 0xFF141414.toInt() else 0xFFF2F4F7.toInt()
+    val WHITE: Int get() = if (light) 0xFF14202E.toInt() else 0xFFF2F4F7.toInt()
     /** Unselected rows. */
-    val GRAY_DIM: Int get() = if (light) 0xFF3A3A3A.toInt() else 0xFFD0D6DE.toInt()
+    val GRAY_DIM: Int get() = if (light) 0xFF34435A.toInt() else 0xFFD0D6DE.toInt()
     /** Secondary lines (a row's meta, a subtitle). */
-    val GRAY_MUTED: Int get() = if (light) 0xFF555555.toInt() else 0xFF9AA4B2.toInt()
+    val GRAY_MUTED: Int get() = if (light) 0xFF4C5B70.toInt() else 0xFF9AA4B2.toInt()
     /** Hints, headers, disabled rows. */
-    val GRAY_FAINT: Int get() = if (light) 0xFF676767.toInt() else 0xFF6B7480.toInt()
-    val DIVIDER: Int get() = if (light) 0xFFD6D0C4.toInt() else 0xFF2A313C.toInt()
+    val GRAY_FAINT: Int get() = if (light) 0xFF53647A.toInt() else 0xFF6B7480.toInt()
+    val DIVIDER: Int get() = if (light) 0xFFBFD1E6.toInt() else 0xFF232A35.toInt()
+    /** Card, secondary card, and keypad footer match Launcher modern-1. */
+    val SURFACE: Int get() = if (light) 0xFFF1F7FD.toInt() else 0xFF161B22.toInt()
+    val SURFACE_ALT: Int get() = if (light) 0xFFD5E3F2.toInt() else 0xFF1C222B.toInt()
+    val SOFT_BAR: Int get() = if (light) 0xFFCFDFF0.toInt() else 0xFF10141A.toInt()
     val GREEN: Int get() = if (light) 0xFF17703D.toInt() else 0xFF89E1A7.toInt()
     val RED: Int get() = if (light) 0xFFB3261E.toInt() else 0xFFCF6679.toInt()
     /** The focused row's fill. */
-    val FOCUS_BG: Int get() = if (light) 0xFFC9DCF2.toInt() else 0xFF1E2A3C.toInt()
+    val FOCUS_BG: Int get() = if (light) 0xFFA9CBF1.toInt() else 0xFF1E2A3C.toInt()
     /** The focused row's text. */
     val FOCUS_TEXT: Int get() = if (light) 0xFF0A2540.toInt() else 0xFFFFFFFF.toInt()
     /** A thin bar at the focused row's left edge, so focus shows even on a washed-out screen. */
-    val ACCENT: Int get() = if (light) 0xFF2F6DB5.toInt() else 0xFF3D8BFF.toInt()
+    val ACCENT: Int get() = if (light) 0xFF1B57B0.toInt() else 0xFF3D8BFF.toInt()
 
     /** Shomer modern look (modern-1): the dark look uses the store palette (slate background,
      *  blue accent). Focus is a rounded, lighter fill with a 2dp blue outline. */
@@ -46,12 +50,20 @@ object Palette {
         }
     }
 
+    /** A compact Shomer card: always a surface, selected adds the 2dp blue outline. */
+    fun cardBackground(view: View, selected: Boolean = false, radiusDp: Int = 12): GradientDrawable =
+        GradientDrawable().apply {
+            cornerRadius = view.dp(radiusDp).toFloat()
+            setColor(if (selected) FOCUS_BG else SURFACE)
+            setStroke(view.dp(if (selected) 2 else 1).coerceAtLeast(1), if (selected) ACCENT else DIVIDER)
+        }
+
     /** A text box being typed in: its own fill, inside the same 2dp outline as a focused row. */
     fun fieldBackground(view: View) {
         val d = view.resources.displayMetrics.density
         view.background = GradientDrawable().apply {
             cornerRadius = 6 * d
-            setColor(DIVIDER)
+            setColor(SURFACE_ALT)
             setStroke((2 * d).roundToInt(), ACCENT)
         }
     }
@@ -59,7 +71,7 @@ object Palette {
     /** What each page, text and line color of one look is in the other. The focus colors are left
      *  out: a focused row is drawn afresh by whoever owns it. */
     internal fun translation(toLight: Boolean): Map<Int, Int> {
-        fun all() = listOf(BLACK, WHITE, GRAY_DIM, GRAY_MUTED, GRAY_FAINT, DIVIDER, GREEN, RED)
+        fun all() = listOf(BLACK, WHITE, GRAY_DIM, GRAY_MUTED, GRAY_FAINT, DIVIDER, GREEN, RED, SURFACE, SURFACE_ALT, SOFT_BAR)
         val now = light
         light = !toLight
         val from = all()

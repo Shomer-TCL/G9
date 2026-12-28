@@ -293,6 +293,105 @@ def grid_and_groups():
     assert total < 160 * 1024, total
 
 
+def modern_chrome(name, look, *, settings=False, artwork=False):
+    """Check real pixels, not only preference values; a screenshot is also retained for review."""
+    roles = {
+        "light": ((226, 236, 247), (241, 247, 253), (169, 203, 241), (27, 87, 176), (207, 223, 240)),
+        "dark": ((11, 14, 19), (22, 27, 34), (30, 42, 60), (61, 139, 255), (16, 20, 26)),
+    }
+    background, surface, focus, accent, footer = roles[look]
+    last = {}
+
+    def pixels(im, rgb, tolerance=4):
+        return sum(1 for r, g, b in im.getdata() if max(abs(r-rgb[0]), abs(g-rgb[1]), abs(b-rgb[2])) <= tolerance)
+
+    def ready():
+        im = shot(name)
+        assert im.size == (240, 320), im.size
+        page = im.crop((0, 0, 240, 290))
+        foot = im.crop((0, 260, 240, 320))
+        last.update(background=pixels(page, background), footer=pixels(foot, footer))
+        if settings:
+            # Focus fill and blue ring must both be visible on the actual
+            # card, plus at least one unselected card's own surface.
+            last.update(surface=pixels(page, surface), focus=pixels(page, focus), accent=pixels(page, accent, 18))
+        if artwork:
+            # The generated fixture has a large red patch and yellow patch.
+            # Seeing these pixels confirms decoded thumbnail art, not just a
+            # placeholder or a text-only assertion after a fixed delay.
+            stage = im.crop((8, 40, 232, 250))
+            last["art"] = sum(1 for r, g, b in stage.getdata()
+                              if r > 180 and g < 100 and b < 95)
+        ok = last["background"] > 150 and last["footer"] > 100
+        if settings:
+            ok = ok and last["surface"] > 100 and last["focus"] > 100 and last["accent"] > 5
+        if artwork:
+            ok = ok and last["art"] > 50
+        return im if ok else None
+
+    try:
+        until(f"real {look} Shomer chrome ({name})", ready, 20)
+    except RuntimeError as e:
+        raise RuntimeError(f"{e}; observed {last}") from None
+
+
+def modern_theme_and_selection():
+    "physical grid navigation, decoded art, real light/dark Settings cards, font and exact selected photo retention"
+    first = home()
+    key("DPAD_RIGHT", "DPAD_DOWN")
+    selected = card()
+    assert selected[0] != first[0], (first, selected)
+    # Official Actions menu -> Settings (not a test-only launch or direct
+    # SharedPreferences write). The first three rows are Gallery settings.
+    choose("Settings")
+    shows("Settings")
+    key("DPAD_DOWN", "DPAD_DOWN", "DPAD_DOWN")
+    shows("Theme: Follow system")
+    key("DPAD_RIGHT")
+    shows("Theme: Shomer Light")
+    modern_chrome("modern-settings-light", "light", settings=True)
+    key("BACK")
+    assert card() == selected, (selected, card())
+    modern_chrome("modern-grid-light", "light", artwork=True)
+    assert card() == selected, "thumbnail arrival moved the selection in Shomer Light"
+
+    # Real D-pad selection remains correct after the artwork-only rebind.
+    key("DPAD_RIGHT")
+    neighbor = card()
+    assert neighbor[0] != selected[0], (neighbor, selected)
+    key("DPAD_LEFT")
+    assert card() == selected, (selected, card())
+    choose("Settings")
+    shows("Settings")
+    key("DPAD_DOWN", "DPAD_DOWN", "DPAD_DOWN")
+    key("DPAD_RIGHT")
+    shows("Theme: Shomer Dark")
+    modern_chrome("modern-settings-dark", "dark", settings=True)
+
+    # Font change recreates Settings. The next physical Right must still act
+    # on Font, rather than silently changing the first Group by row.
+    key("DPAD_DOWN")
+    shows("Font: proportional")
+    key("DPAD_RIGHT")
+    shows("Font: monospace")
+    modern_chrome("modern-settings-mono", "dark", settings=True)
+    key("DPAD_RIGHT")
+    shows("Font: proportional")
+    modern_chrome("modern-settings-proportional", "dark", settings=True)
+    key("BACK")
+    assert card() == selected, (selected, card())
+    modern_chrome("modern-grid-dark", "dark", artwork=True)
+    assert card() == selected, "thumbnail arrival moved the selection in Shomer Dark"
+
+    # Dark and proportional persist after process restart, and the grid can
+    # load a distant page's artwork without moving its newly selected card.
+    home(keep=True)
+    key("9", "9", "DPAD_RIGHT")
+    distant = card()
+    modern_chrome("modern-dark-later-page", "dark", artwork=True)
+    assert card() == distant, "asynchronous thumbnail refresh moved the distant selection"
+
+
 def help_page():
     "the Shortcuts page opens from the menu"
     home()
@@ -717,7 +816,7 @@ def main():
     adb("shell", "wm", "density", "120")
     fixtures()
     allow_direct(True)
-    for f in (grid_and_groups, help_page, viewer, crop_on_the_rom, crop_download_plain, edit_and_replace, select_share,
+    for f in (grid_and_groups, modern_theme_and_selection, help_page, viewer, crop_on_the_rom, crop_download_plain, edit_and_replace, select_share,
               select_trash_restore, trash_android_prompt, copy_and_move, select_all, video, picking, viewing):
         check(f)
     if failures:

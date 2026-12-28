@@ -50,16 +50,21 @@ abstract class NineActivity : Activity() {
     protected fun followLook() {
         val light = NinePrefs.useLightTheme(this)
         Palette.light = light
-        if (light == appliedLight) return
+        val fontChanged = NinePrefs.useMonospaceFont(this) != appliedMonospaceFont
+        val lookChanged = light != appliedLight
+        if (!lookChanged && !fontChanged) return
         appliedLight = light
-        applyConfiguredTheme()
+        appliedMonospaceFont = applyConfiguredTheme()
         window.setBackgroundDrawable(ColorDrawable(Palette.BLACK))
         window.statusBarColor = Palette.BLACK
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val flag = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
             window.insetsController?.setSystemBarsAppearance(if (light) flag else 0, flag)
         }
-        window.decorView.repaintTree(Palette.translation(toLight = light))
+        window.decorView.repaintTree(
+            if (lookChanged) Palette.translation(toLight = light) else emptyMap(),
+            if (fontChanged) appliedMonospaceFont else null,
+        )
         onLookChanged()
     }
 

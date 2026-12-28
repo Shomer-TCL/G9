@@ -2,6 +2,7 @@ package dev.g9.kit
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
@@ -13,37 +14,42 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import java.util.concurrent.Executors
 import kotlin.math.abs
-import life.furrer.nine.core.ui.Dimens
 import life.furrer.nine.core.ui.Palette
 import life.furrer.nine.core.ui.dp
 
 const val THUMB_HEADER_HEIGHT_DP = 24
-const val THUMB_ROW_HEIGHT_DP = 64
-const val THUMB_DP = 52
+const val THUMB_ROW_HEIGHT_DP = 58
+const val THUMB_DP = 44
 
 /** One list row with a thumbnail — a photo, a video, a folder — or a day header, built once and
  *  re-bound in place (RowListView re-binds every visible row on every key press, and a keypad
  *  phone's CPU notices allocations there). The thumbnail sits left, then a title line over a dim
  *  meta line. The selected row is lit and the rest sit back, as in every list of the suite. */
 class ThumbRowView(context: Context) : LinearLayout(context) {
-    private val side = context.dp(Dimens.SIDE_PADDING_DP)
     private val header = TextView(context).apply {
         textSize = 11f
-        letterSpacing = 0.11f
+        includeFontPadding = false
+        letterSpacing = 0.06f
         gravity = Gravity.CENTER
         setTextColor(Palette.GRAY_FAINT)
     }
     private val thumb = ImageView(context).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
-        setBackgroundColor(Palette.DIVIDER)
+        background = GradientDrawable().apply {
+            cornerRadius = context.dp(8).toFloat()
+            setColor(Palette.SURFACE_ALT)
+        }
+        clipToOutline = true
     }
     private val title = TextView(context).apply {
-        textSize = 16f
+        textSize = 14f
+        includeFontPadding = false
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
     private val meta = TextView(context).apply {
         textSize = 12f
+        includeFontPadding = false
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setTextColor(Palette.GRAY_MUTED)
@@ -51,13 +57,13 @@ class ThumbRowView(context: Context) : LinearLayout(context) {
     private val row = LinearLayout(context).apply {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(side, 0, side, 0)
+        setPadding(context.dp(6), 0, context.dp(8), 0)
         val size = context.dp(THUMB_DP)
         addView(thumb, LayoutParams(size, size))
         addView(
             LinearLayout(context).apply {
                 orientation = VERTICAL
-                setPadding(context.dp(12), 0, 0, 0)
+                setPadding(context.dp(8), 0, 0, 0)
                 addView(title)
                 addView(meta)
             },
@@ -70,7 +76,9 @@ class ThumbRowView(context: Context) : LinearLayout(context) {
     init {
         orientation = VERTICAL
         addView(header, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        addView(row, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        addView(row, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+            setMargins(context.dp(6), context.dp(2), context.dp(6), context.dp(2))
+        })
     }
 
     fun bindHeader(label: String) {
@@ -90,7 +98,7 @@ class ThumbRowView(context: Context) : LinearLayout(context) {
         header.visibility = GONE
         row.visibility = VISIBLE
         thumb.setImageBitmap(bitmap)
-        thumb.alpha = if (selected) 1f else 0.6f
+        thumb.alpha = 1f
         title.text = if (marked) "✓ $titleText" else titleText
         title.setTextColor(
             when {
@@ -100,7 +108,7 @@ class ThumbRowView(context: Context) : LinearLayout(context) {
             },
         )
         meta.setTextColor(if (selected) Palette.FOCUS_TEXT else Palette.GRAY_MUTED)
-        Palette.focusBackground(row, selected)
+        row.background = Palette.cardBackground(row, selected)
         title.setTypeface(title.typeface, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
         meta.text = metaText
     }
@@ -142,6 +150,19 @@ class ThumbnailLoader(
     @Volatile var focusRow: Int = 0
 
     private var closed = false
+    private var refreshPosted = false
+    private val refresh = Runnable {
+        refreshPosted = false
+        if (!closed) onLoaded()
+    }
+
+    /** Several thumbnails typically finish together. Rebind only once per frame. */
+    private fun signalLoaded() {
+        if (!refreshPosted && !closed) {
+            refreshPosted = true
+            main.postDelayed(refresh, 16L)
+        }
+    }
 
     /** The cached thumbnail, or null after queueing a load for it. Main thread. */
     fun get(item: GalleryItem): Bitmap? = get(item, prepare = { it })
@@ -176,18 +197,24 @@ class ThumbnailLoader(
                 if (closed) return@post
                 if (stamps[key] != stamp) {
                     // Changed while it was loading: ask again.
-                    onLoaded()
+                    signalLoaded()
                     return@post
                 }
                 if (bitmap == null) {
                     if (wanted) {
                         failed.add(key)
-                        onLoaded()
+                        signalLoaded()
+                    } else {
+                        // A key press may bring this skipped row back into the
+                        // visible window while its queue entry is being removed.
+                        // Prompt a rebind only if it is now wanted.
+                        val currentRow = rowOf[key]
+                        if (currentRow == null || abs(currentRow - focusRow) <= windowRows) signalLoaded()
                     }
                     return@post
                 }
                 cache.put(key, bitmap)
-                onLoaded()
+                signalLoaded()
             }
         }
         return null
@@ -198,6 +225,8 @@ class ThumbnailLoader(
     /** Clears visible items and pending results without closing the loader for future reads. */
     fun clear() {
         epoch.invalidate()
+        main.removeCallbacks(refresh)
+        refreshPosted = false
         cache.evictAll()
         loading.clear()
         failed.clear()

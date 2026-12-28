@@ -5,9 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -20,6 +22,7 @@ import life.furrer.nine.core.prefs.NinePrefs
 import life.furrer.nine.core.ui.addSoftKeyBar
 import life.furrer.nine.core.ui.Dimens
 import life.furrer.nine.core.ui.MenuSheet
+import life.furrer.nine.core.ui.Palette
 import life.furrer.nine.core.ui.NineActivity
 import life.furrer.nine.core.ui.TextRole
 import life.furrer.nine.core.ui.applyRole
@@ -82,7 +85,11 @@ abstract class NineSettingsActivity : NineActivity() {
         screen.section("Backup") { buildBackupSection(this) }
         screen.section("About") { buildAboutSection(this, surface) }
 
-        val rowContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val rowContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Palette.BLACK)
+            setPadding(dp(6), 0, dp(6), dp(6))
+        }
         scrollView = ScrollView(this).apply {
             addView(rowContainer)
             isFocusable = false
@@ -90,6 +97,23 @@ abstract class NineSettingsActivity : NineActivity() {
             descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         }
         setContentView(scrollView)
+        // Fixed modern heading, outside the scroll area. A Settings row is still
+        // one logical keypad stop; the title never steals that selection.
+        val heading = TextView(this).apply {
+            text = "Settings"
+            applyRole(TextRole.TITLE)
+            setPadding(dp(10), 0, dp(10), 0)
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Palette.BLACK)
+        }
+        val titleHeight = dp(36)
+        (scrollView.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
+            it.topMargin = titleHeight
+            scrollView.layoutParams = it
+        }
+        addContentView(heading, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, titleHeight, Gravity.TOP,
+        ))
         // Over the rows, in the content frame itself: the rows stay the content's first child.
         menuSheet = MenuSheet(this)
         addContentView(menuSheet, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -105,10 +129,18 @@ abstract class NineSettingsActivity : NineActivity() {
                 val view = makeRowView()
                 rowViews.add(view)
                 rowSpecs.add(spec)
-                rowContainer.addView(view)
+                rowContainer.addView(view, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { setMargins(0, dp(2), 0, dp(2)) })
             }
         }
+        selectedIndex = (savedInstanceState?.getInt("selectedRow") ?: 0).coerceIn(0, (rowViews.size - 1).coerceAtLeast(0))
         render()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("selectedRow", selectedIndex)
+        super.onSaveInstanceState(outState)
     }
 
     private fun buildThemeSection(scope: SectionScope) {
@@ -188,6 +220,8 @@ abstract class NineSettingsActivity : NineActivity() {
 
     private fun makeRowView(): TextView = TextView(this).apply {
         applyRole(TextRole.ROW)
+        minHeight = dp(36)
+        gravity = android.view.Gravity.CENTER_VERTICAL
         setPadding(
             dp(Dimens.SIDE_PADDING_DP),
             dp(Dimens.ROW_VERTICAL_PADDING_DP),
@@ -221,10 +255,10 @@ abstract class NineSettingsActivity : NineActivity() {
         rowSpecs.forEachIndexed { index, spec ->
             val view = rowViews[index]
             view.text = spec.render()
-            view.applyRowSelectionStyle(index == selectedIndex)
+            view.applyRowSelectionStyle(index == selectedIndex, card = true)
         }
         rowViews.getOrNull(selectedIndex)?.let { row ->
-            scrollView.post { scrollView.smoothScrollTo(0, scrollTarget(row.top, sectionHeaders[selectedIndex]?.top)) }
+            scrollView.post { scrollView.scrollTo(0, scrollTarget(row.top, sectionHeaders[selectedIndex]?.top)) }
         }
     }
 

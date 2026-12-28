@@ -195,7 +195,7 @@ class RenameBox(context: Context) : FrameLayout(context) {
         setSingleLine()
         inputType = InputType.TYPE_CLASS_TEXT
         imeOptions = EditorInfo.IME_ACTION_DONE
-        textSize = 18f
+        textSize = 16f
         setTextColor(Palette.WHITE)
         Palette.fieldBackground(this)
         setPadding(dp(8), dp(6), dp(8), dp(6))
@@ -215,9 +215,12 @@ class RenameBox(context: Context) : FrameLayout(context) {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(16), dp(12), dp(12))
             addView(TextView(context).apply {
-                text = "New name"
-                textSize = 14f
-                setTextColor(Palette.GRAY_MUTED)
+                text = "Rename"
+                textSize = 20f
+                includeFontPadding = false
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(Palette.WHITE)
+                setPadding(0, 0, 0, dp(8))
             })
             addView(field, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(SoftKeyBar(context).apply { set("Menu", "Save", "Cancel") })

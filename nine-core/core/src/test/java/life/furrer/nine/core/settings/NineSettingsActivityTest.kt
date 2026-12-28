@@ -201,16 +201,29 @@ class NineSettingsActivityTest {
     @Test
     fun `an import that flips the font rebuilds the screen, like the Font row`() {
         val activity = buildActivity()
-        assertTrue(NinePrefs.useMonospaceFont(activity)) // the default
-        importResult(activity, monospace = false)
-        assertFalse(NinePrefs.useMonospaceFont(activity))
+        assertFalse(NinePrefs.useMonospaceFont(activity)) // modern default
+        importResult(activity, monospace = true)
+        assertTrue(NinePrefs.useMonospaceFont(activity))
         assertEquals(1, activity.recreateCalls)
     }
 
     @Test
     fun `an import that keeps the font only re-renders`() {
         val activity = buildActivity()
-        importResult(activity, monospace = true)
+        importResult(activity, monospace = false)
         assertEquals(0, activity.recreateCalls)
     }
+    @Test
+    fun `settings cards use focus ring on exactly the D-pad selected row`() {
+        val activity = buildActivity()
+        val initial = rows(activity)
+        fun fill(view: TextView) = (view.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor
+        val palette = life.furrer.nine.core.ui.Palette
+        assertEquals(palette.FOCUS_BG, fill(initial[0]))
+        assertEquals(palette.SURFACE, fill(initial[1]))
+        press(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+        assertEquals(palette.SURFACE, fill(initial[0]))
+        assertEquals(palette.FOCUS_BG, fill(initial[1]))
+    }
+
 }

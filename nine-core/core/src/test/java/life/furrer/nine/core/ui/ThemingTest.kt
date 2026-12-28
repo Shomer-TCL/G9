@@ -27,29 +27,29 @@ class ThemingTest {
     }
 
     @Test
-    fun `applyConfiguredTheme applies the monospace theme by default and reports it`() {
-        val activity = Robolectric.buildActivity(Activity::class.java).create().get()
-        assertTrue(activity.applyConfiguredTheme())
-    }
-
-    @Test
-    fun `applyConfiguredTheme reports false once monospace is turned off`() {
-        NinePrefs.setUseMonospaceFont(context, false)
+    fun `applyConfiguredTheme applies proportional theme by default and reports it`() {
         val activity = Robolectric.buildActivity(Activity::class.java).create().get()
         assertFalse(activity.applyConfiguredTheme())
     }
 
     @Test
+    fun `applyConfiguredTheme reports true once monospace is explicitly turned on`() {
+        NinePrefs.setUseMonospaceFont(context, true)
+        val activity = Robolectric.buildActivity(Activity::class.java).create().get()
+        assertTrue(activity.applyConfiguredTheme())
+    }
+
+    @Test
     fun `recreateIfFontChanged is a no-op when the setting matches what was applied`() {
         val activity = Robolectric.buildActivity(Activity::class.java).create().get()
-        assertFalse(activity.recreateIfFontChanged(appliedMonospaceFont = true))
+        assertFalse(activity.recreateIfFontChanged(appliedMonospaceFont = false))
     }
 
     @Test
     fun `recreateIfFontChanged reports true when the setting no longer matches`() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        NinePrefs.setUseMonospaceFont(context, false)
-        assertTrue(activity.recreateIfFontChanged(appliedMonospaceFont = true))
+        NinePrefs.setUseMonospaceFont(context, true)
+        assertTrue(activity.recreateIfFontChanged(appliedMonospaceFont = false))
     }
 
     @Test

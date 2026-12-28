@@ -28,7 +28,7 @@ object NinePrefs {
         context.getSharedPreferences(Nine.app.id, Context.MODE_PRIVATE)
 
     fun useMonospaceFont(context: Context): Boolean =
-        of(context).getBoolean(KEY_USE_MONOSPACE_FONT, true)
+        of(context).getBoolean(KEY_USE_MONOSPACE_FONT, false)
 
     fun setUseMonospaceFont(context: Context, value: Boolean) {
         of(context).edit().putBoolean(KEY_USE_MONOSPACE_FONT, value).apply()

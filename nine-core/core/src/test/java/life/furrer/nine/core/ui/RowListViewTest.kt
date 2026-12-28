@@ -23,6 +23,7 @@ class RowListViewTest {
         private val unselectable: Set<Int> = emptySet(),
     ) : RowBinder {
         val boundSelections = mutableMapOf<Int, Boolean>()
+        var heightCalls = 0
         override fun rowCount(): Int = count
         override fun createRowView(context: Context): View = TextView(context)
         override fun bind(view: View, index: Int, selected: Boolean) {
@@ -30,7 +31,10 @@ class RowListViewTest {
             (view as TextView).text = "row $index"
             view.applyRowSelectionStyle(selected)
         }
-        override fun rowHeight(index: Int): Int = ROW_HEIGHT_DP
+        override fun rowHeight(index: Int): Int {
+            heightCalls++
+            return ROW_HEIGHT_DP
+        }
         override fun isSelectable(index: Int): Boolean = index !in unselectable
     }
 
@@ -223,4 +227,22 @@ class RowListViewTest {
         assertEquals(Palette.FOCUS_TEXT, second.currentTextColor)
         assertTrue(second.background is android.graphics.drawable.GradientDrawable)
     }
+    @Test
+    fun `thumbnail refresh rebinds only active rows without recomputing geometry or moving focus`() {
+        val binder = FakeBinder(1000)
+        val view = RowListView(context)
+        view.setBinder(binder)
+        layoutShowing(view, visibleRows = 5)
+        view.setSelectedIndex(500)
+        val before = binder.heightCalls
+        val children = (0 until view.childCount).map { view.getChildAt(it) }
+        binder.boundSelections.clear()
+        view.refreshVisibleContent()
+        assertEquals(500, view.selectedIndex)
+        assertEquals(before, binder.heightCalls)
+        assertEquals(children, (0 until view.childCount).map { view.getChildAt(it) })
+        assertEquals(children.size, binder.boundSelections.size)
+        assertEquals(true, binder.boundSelections[500])
+    }
+
 }

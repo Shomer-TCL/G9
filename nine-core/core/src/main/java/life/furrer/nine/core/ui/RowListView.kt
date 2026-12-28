@@ -93,6 +93,17 @@ class RowListView(context: Context) : ViewGroup(context), Repaints {
         refreshRows()
     }
 
+    /** Same rows/heights, new artwork only. No prefix-sum/layout/selection work. */
+    fun refreshVisibleContent() {
+        val b = binder ?: return
+        val count = b.rowCount()
+        for (i in 0 until activeViews.size()) {
+            val index = activeViews.keyAt(i)
+            if (index in 0 until count) b.bind(activeViews.valueAt(i), index, index == selectedIndex)
+        }
+        invalidate()
+    }
+
     /** Moves the selection to the nearest selectable row in [direction] (±1), skipping rows
      *  like gap labels or a now-line that aren't reachable by the d-pad. Does nothing if there's
      *  no selectable row further in that direction. */

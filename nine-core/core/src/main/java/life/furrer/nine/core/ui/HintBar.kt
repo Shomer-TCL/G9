@@ -12,12 +12,12 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import life.furrer.nine.core.prefs.NinePrefs
 
-private const val TEXT_SIZE_SP = 15f
+private const val TEXT_SIZE_SP = 13f
 private const val VERTICAL_PADDING_DP = 4
-private const val KEYS_TEXT_SIZE_SP = 18f
+private const val KEYS_TEXT_SIZE_SP = 14f
 
 /** The height of [SoftKeyBar], fixed so a screen can keep that much free under its content. */
-const val SOFT_KEY_BAR_DP = 38
+const val SOFT_KEY_BAR_DP = 30
 
 /** What the left soft key, OK and the right soft key do now, each above its own key. */
 class SoftKeyBar(context: Context) : LinearLayout(context) {
@@ -27,7 +27,7 @@ class SoftKeyBar(context: Context) : LinearLayout(context) {
 
     init {
         orientation = HORIZONTAL
-        setBackgroundColor(Palette.BLACK)
+        setBackgroundColor(Palette.SOFT_BAR)
         val side = dp(8)
         setPadding(side, 0, side, 0)
         for (view in listOf(left, middle, right)) addView(view, LayoutParams(0, dp(SOFT_KEY_BAR_DP), 1f))
@@ -38,6 +38,7 @@ class SoftKeyBar(context: Context) : LinearLayout(context) {
         typeface = Typeface.create(typeface, Typeface.BOLD)
         setTextColor(Palette.WHITE)
         gravity = side or Gravity.CENTER_VERTICAL
+        includeFontPadding = false
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
@@ -79,12 +80,13 @@ class HintBar(context: Context) : LinearLayout(context) {
     init {
         orientation = VERTICAL
         // Its own background, so it stays readable under the always-black photo viewer too.
-        setBackgroundColor(Palette.BLACK)
+        setBackgroundColor(Palette.SOFT_BAR)
         val divider = View(context).apply { setBackgroundColor(Palette.DIVIDER) }
         addView(divider, LayoutParams(LayoutParams.MATCH_PARENT, dp(1)))
 
         textView = TextView(context).apply {
             textSize = TEXT_SIZE_SP
+            includeFontPadding = false
             setPadding(dp(8), dp(VERTICAL_PADDING_DP), dp(8), 0)
         }
         addView(textView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))

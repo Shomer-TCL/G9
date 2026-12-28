@@ -1,6 +1,7 @@
 package life.furrer.nine.core.ui
 
 import android.content.Context
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.widget.FrameLayout
@@ -15,7 +16,7 @@ import android.widget.TextView
  *  nothing useful to show without it. Hosting activities add this as an extra `FrameLayout` child
  *  on top of their normal content (same shape as [MenuSheet]) and check [interceptKeyEvent]
  *  (from dispatchKeyEvent) or [handleKeyDown] (from onKeyDown) before their own key handling. */
-class PermissionScreen(context: Context) : FrameLayout(context) {
+class PermissionScreen(context: Context) : FrameLayout(context), Repaints {
 
     var onGrant: () -> Unit = {}
     var onLeave: () -> Unit = {}
@@ -24,9 +25,11 @@ class PermissionScreen(context: Context) : FrameLayout(context) {
         private set
 
     private val messageView: TextView = TextView(context).apply {
-        textSize = 15f
+        textSize = 14f
+        includeFontPadding = false
+        gravity = Gravity.CENTER_VERTICAL
         setTextColor(Palette.GRAY_DIM)
-        setPadding(dp(24), dp(24), dp(24), dp(24))
+        setPadding(dp(14), dp(14), dp(14), dp(14))
     }
 
     init {
@@ -36,13 +39,25 @@ class PermissionScreen(context: Context) : FrameLayout(context) {
         val hint = SoftKeyBar(context).apply { set("", "Allow", "Exit") }
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            addView(messageView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(TextView(context).apply {
+                text = "Photos and videos"
+                applyRole(TextRole.TITLE)
+                setPadding(dp(12), dp(14), dp(12), dp(6))
+            })
+            addView(messageView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                setMargins(dp(8), dp(4), dp(8), dp(8))
+            })
             addView(hint)
         }
         addView(column, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
+    override fun repaint() {
+        messageView.background = Palette.cardBackground(messageView)
+    }
+
     fun show(message: String) {
+        repaint()
         messageView.text = message
         visibility = View.VISIBLE
         isShowing = true

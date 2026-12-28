@@ -81,4 +81,23 @@ class NineActivityTest {
         activity.onWindowFocusChanged(true)
         assertEquals(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE, barsBehavior(activity))
     }
+    @Test
+    fun `return from Font setting updates existing editor without recreation or changing text`() {
+        NinePrefs.setUseMonospaceFont(context, false)
+        val controller = Robolectric.buildActivity(TestActivity::class.java).setup()
+        val activity = controller.get()
+        val field = android.widget.EditText(activity).apply {
+            setText("my draft")
+            setSelection(3)
+        }
+        activity.setContentView(field)
+        controller.pause()
+        NinePrefs.setUseMonospaceFont(context, true)
+        controller.resume()
+        assertTrue(activity.monospace)
+        assertEquals("my draft", field.text.toString())
+        assertEquals(3, field.selectionStart)
+        assertEquals(field, activity.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0))
+    }
+
 }

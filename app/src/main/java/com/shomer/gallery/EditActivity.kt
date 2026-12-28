@@ -24,6 +24,8 @@ import life.furrer.nine.core.ui.MenuItem
 import life.furrer.nine.core.ui.MenuSheet
 import life.furrer.nine.core.ui.NineActivity
 import life.furrer.nine.core.ui.Palette
+import life.furrer.nine.core.ui.TextRole
+import life.furrer.nine.core.ui.applyRole
 import life.furrer.nine.core.ui.dp
 import kotlin.math.roundToInt
 
@@ -64,6 +66,7 @@ class EditActivity : NineActivity() {
         menuSheet = MenuSheet(this)
         status = TextView(this).apply {
             textSize = 14f
+            includeFontPadding = false
             gravity = Gravity.CENTER
             setTextColor(Palette.GRAY_DIM)
             text = "Loading…"
@@ -74,6 +77,11 @@ class EditActivity : NineActivity() {
         }
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            addView(TextView(this@EditActivity).apply {
+                text = "Edit photo"
+                applyRole(TextRole.TITLE)
+                setPadding(dp(10), dp(7), dp(10), dp(5))
+            })
             addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             addView(hintBar)
         }

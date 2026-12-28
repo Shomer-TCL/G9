@@ -1,6 +1,7 @@
 package life.furrer.nine.core.ui
 
 import android.app.Activity
+import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.view.View
@@ -38,11 +39,18 @@ interface Repaints {
 
 /** Gives every view below this one the other look's colors in place, so nothing typed, chosen,
  *  scrolled or playing is lost. [Palette.light] already is the new look. */
-internal fun View.repaintTree(colors: Map<Int, Int>) {
+internal fun View.repaintTree(colors: Map<Int, Int>, monospace: Boolean? = null) {
     (background as? ColorDrawable)?.color?.let(colors::get)?.let(::setBackgroundColor)
-    if (this is TextView) colors[currentTextColor]?.let(::setTextColor)
+    if (this is TextView) {
+        colors[currentTextColor]?.let(::setTextColor)
+        // In-place change preserves input text, selection, scroll and media controllers.
+        monospace?.let { enabled ->
+            val style = typeface?.style ?: Typeface.NORMAL
+            setTypeface(if (enabled) Typeface.MONOSPACE else Typeface.SANS_SERIF, style)
+        }
+    }
     if (this is EditText && background is GradientDrawable) Palette.fieldBackground(this)
-    if (this is ViewGroup) for (i in 0 until childCount) getChildAt(i).repaintTree(colors)
+    if (this is ViewGroup) for (i in 0 until childCount) getChildAt(i).repaintTree(colors, monospace)
     // After its children: it may style some of them itself.
     if (this is Repaints) repaint()
     invalidate()

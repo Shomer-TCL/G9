@@ -99,6 +99,14 @@ class QaPlanTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             qa.validate_host_repair_diff(paths, old, corrupted)
 
+    def test_artifact_auth_supports_bearer_formats_without_config_injection(self):
+        for token in ("ghs_example", "v1.ab-c_d~ef+/==", "eyJ.a-b.c_d"):
+            self.assertEqual(qa.artifact_auth_config(token),
+                             f'header = "Authorization: Bearer {token}"\n'.encode())
+        for token in ("", "two words", "abc\nheader", "abc\rdef", 'abc"def', "abc\\def", "abc=def"):
+            with self.assertRaises(ValueError):
+                qa.artifact_auth_config(token)
+
     def test_repaired_host_retest_requires_original_archive_digest_and_exact_entries(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)

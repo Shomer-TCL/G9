@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       reuse_failed_run:
-        description: Retry failed groups from exact completed full QA run without recompiling
+        description: Retry failed groups from exact completed full QA run; reviewed host-fixture repair also reruns host checks
         default: ''
   push:
     branches: [main]
@@ -22,10 +22,15 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       apk_run: ${{ steps.plan.outputs.apk_run }}
+      apk_commit: ${{ steps.plan.outputs.apk_commit }}
+      apk_manifest: ${{ steps.plan.outputs.apk_manifest }}
+      host_repair: ${{ steps.plan.outputs.host_repair }}
+      run_native: ${{ steps.plan.outputs.run_native }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Verify QA guard and Maven retry policy
         run: |
           python3 .github/scripts/test-qa-plan.py
@@ -89,10 +94,34 @@ jobs:
     steps:
       - run: test '${{ needs.build.outputs.host }}' = success
 
+  host-repair:
+    name: Rerun exact repaired host tests and lint only
+    needs: plan
+    if: ${{ needs.plan.outputs.host_repair == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platform-tools platforms;android-36'
+      - uses: gradle/actions/wrapper-validation@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - uses: ./.github/actions/gradle-cache
+      # Same full host test/lint task set as the original build. No assembleDebug,
+      # fixture APK build, media generation, or new native APK is admitted.
+      - name: Run all host tests and lint
+        run: bash .github/scripts/retry-maven-429.sh gradle --no-daemon --console=plain :core:testDebugUnitTest :kit:testDebugUnitTest :kit:lintDebug :app:testDebugUnitTest :app:lintDebug --continue
+
   native:
     name: Android 11 / ${{ matrix.group }}
     needs: [plan, build]
-    if: ${{ always() && needs.plan.result == 'success' && ((inputs.reuse_failed_run && needs.build.result == 'skipped') || (!inputs.reuse_failed_run && needs.build.result == 'success')) }}
+    if: ${{ always() && needs.plan.result == 'success' && needs.plan.outputs.run_native == 'true' && ((inputs.reuse_failed_run && needs.build.result == 'skipped') || (!inputs.reuse_failed_run && needs.build.result == 'success')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -102,6 +131,8 @@ jobs:
       GROUP: ${{ matrix.group }}
       ONLY: ${{ matrix.only }}
       APK_RUN: ${{ needs.plan.outputs.apk_run }}
+      APK_COMMIT: ${{ needs.plan.outputs.apk_commit }}
+      APK_MANIFEST: ${{ needs.plan.outputs.apk_manifest }}
       ANDROID_SERIAL: emulator-5554
       IMAGE: system-images;android-30;default;x86_64
     steps:
@@ -115,7 +146,11 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/qa-apks"
           gh run download "$APK_RUN" --repo "$GITHUB_REPOSITORY" --name qa-apks --dir "$RUNNER_TEMP/qa-apks"
-          python3 .github/scripts/qa-plan.py verify "$GITHUB_SHA" "$RUNNER_TEMP/qa-apks"
+          python3 .github/scripts/qa-plan.py verify "$APK_COMMIT" "$RUNNER_TEMP/qa-apks"
+          if [[ -n "$APK_MANIFEST" ]]; then
+            [[ "$APK_MANIFEST" =~ ^[0-9a-f]{64}$ ]]
+            printf '%s  %s\n' "$APK_MANIFEST" "$RUNNER_TEMP/qa-apks/manifest.json" | sha256sum --check
+          fi
           mkdir -p app/build/outputs/apk/debug
           cp "$RUNNER_TEMP/qa-apks/app.apk" app/build/outputs/apk/debug/app-debug.apk
           mkdir -p "$RUNNER_TEMP/media"
@@ -146,7 +181,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: |
-            if [[ "$GROUP" == short ]]; then python3 scripts/android-e2e.py; else python3 scripts/flip2-e2e.py "$RUNNER_TEMP/qa-apks/helper.apk" "$ONLY"; fi
+            if [ "$GROUP" = short ]; then python3 scripts/android-e2e.py; else python3 scripts/flip2-e2e.py "$RUNNER_TEMP/qa-apks/helper.apk" "$ONLY"; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         continue-on-error: true
@@ -166,8 +201,31 @@ jobs:
 
   retest-qa:
     name: Verified original APKs and failed groups passed
-    needs: [plan, build, native]
+    needs: [plan, build, native, host-repair]
     if: ${{ always() && inputs.reuse_failed_run }}
     runs-on: ubuntu-24.04
     steps:
-      - run: test '${{ needs.plan.result }}' = success && test '${{ needs.build.result }}' = skipped && test '${{ needs.native.result }}' = success
+      - name: Require the planned coverage, original APK proof and all required retests
+        env:
+          PLAN: ${{ needs.plan.result }}
+          BUILD: ${{ needs.build.result }}
+          HOST_REPAIR: ${{ needs.plan.outputs.host_repair }}
+          HOST: ${{ needs.host-repair.result }}
+          RUN_NATIVE: ${{ needs.plan.outputs.run_native }}
+          NATIVE: ${{ needs.native.result }}
+          MANIFEST: ${{ needs.plan.outputs.apk_manifest }}
+        run: |
+          set -euo pipefail
+          test "$PLAN" = success
+          test "$BUILD" = skipped
+          [[ "$MANIFEST" =~ ^[0-9a-f]{64}$ ]]
+          case "$HOST_REPAIR" in
+            true) test "$HOST" = success ;;
+            false) test "$HOST" = skipped ;;
+            *) exit 1 ;;
+          esac
+          case "$RUN_NATIVE" in
+            true) test "$NATIVE" = success ;;
+            false) test "$HOST_REPAIR" = true && test "$NATIVE" = skipped ;;
+            *) exit 1 ;;
+          esac

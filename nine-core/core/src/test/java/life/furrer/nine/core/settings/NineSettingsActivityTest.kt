@@ -168,8 +168,12 @@ class NineSettingsActivityTest {
         val import = rows(activity).indexOfFirst { it.text == "Import settings" }
         repeat(import) { press(activity, KeyEvent.KEYCODE_DPAD_DOWN) }
         press(activity, KeyEvent.KEYCODE_DPAD_CENTER)
-        // Over the rows, the content's second child.
-        val sheet = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(1) as life.furrer.nine.core.ui.MenuSheet
+        // Locate the actual in-window confirmation sheet by type. The fixed
+        // modern Settings heading is now a sibling of the scroll and sheet,
+        // not a keypad stop or a replacement for the confirmation itself.
+        val content = activity.findViewById<ViewGroup>(android.R.id.content)
+        val sheet = (0 until content.childCount).map { content.getChildAt(it) }
+            .filterIsInstance<life.furrer.nine.core.ui.MenuSheet>().single()
         assertTrue(sheet.isShowing)
         // No picker yet: the question is still up.
         assertEquals(null, org.robolectric.Shadows.shadowOf(activity).nextStartedActivityForResult)

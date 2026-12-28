@@ -6,6 +6,7 @@ import life.furrer.nine.core.R
 import life.furrer.nine.core.NineApp
 import life.furrer.nine.core.NineSurface
 import life.furrer.nine.core.prefs.NinePrefs
+import life.furrer.nine.core.prefs.Look
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -53,12 +54,19 @@ class ThemingTest {
     }
 
     @Test
-    fun `dialogThemeResId follows the monospace font setting`() {
+    fun `dialogThemeResId follows the selected look and font independently`() {
         val activity = Robolectric.buildActivity(Activity::class.java).create().get()
+        // Follow system is the normal default, so the test must not assume
+        // the emulator or Robolectric has an implicit dark system theme.
+        NinePrefs.setLook(context, Look.DARK)
         NinePrefs.setUseMonospaceFont(context, true)
         assertEquals(R.style.Theme_Nine_Dialog_Monospace, activity.dialogThemeResId())
-
         NinePrefs.setUseMonospaceFont(context, false)
         assertEquals(R.style.Theme_Nine_Dialog, activity.dialogThemeResId())
+
+        NinePrefs.setLook(context, Look.LIGHT)
+        assertEquals(R.style.Theme_Nine_Dialog_Light, activity.dialogThemeResId())
+        NinePrefs.setUseMonospaceFont(context, true)
+        assertEquals(R.style.Theme_Nine_Dialog_Light_Monospace, activity.dialogThemeResId())
     }
 }

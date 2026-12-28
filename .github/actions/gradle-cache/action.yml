@@ -1,0 +1,29 @@
+name: Restore verified Gradle and dependencies
+description: Share pinned Gradle archives and dependency caches across CI workflows
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+      with:
+        path: |
+          ~/.gradle/caches/modules-2/files-2.1
+          ~/.gradle/caches/modules-2/metadata-*
+          ~/.m2/repository/org/robolectric/android-all-instrumented
+        key: shomer-deps-v2-${{ runner.os }}-${{ runner.arch }}-jdk17-gradle9.8.0-agp9.4.1-${{ hashFiles('**/*.gradle.kts', '**/*.gradle', '**/gradle.properties', '**/*.versions.toml', '**/gradle.lockfile', 'gradle/**', '.github/upstream-commit', 'patches/**') }}
+        restore-keys: |
+          shomer-deps-v2-${{ runner.os }}-${{ runner.arch }}-jdk17-gradle9.8.0-agp9.4.1-
+    - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+      with:
+        path: ~/.cache/shomer-gradle/gradle-9.8.0-bin.zip
+        key: shomer-gradle-dist-${{ runner.os }}-${{ runner.arch }}-bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c
+    - shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p "$HOME/.cache/shomer-gradle" "$RUNNER_TEMP/pinned-gradle"
+        zip="$HOME/.cache/shomer-gradle/gradle-9.8.0-bin.zip"
+        if ! printf '%s  %s\n' 'bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' "$zip" | sha256sum --check --status; then
+          curl --fail --show-error --silent --location --retry 2 https://services.gradle.org/distributions/gradle-9.8.0-bin.zip -o "$zip"
+        fi
+        printf '%s  %s\n' 'bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' "$zip" | sha256sum --check --status
+        unzip -q "$zip" -d "$RUNNER_TEMP/pinned-gradle"
+        echo "$RUNNER_TEMP/pinned-gradle/gradle-9.8.0/bin" >> "$GITHUB_PATH"

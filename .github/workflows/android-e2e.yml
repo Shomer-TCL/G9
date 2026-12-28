@@ -2,6 +2,10 @@ name: Shomer Gallery emulator E2E
 
 on:
   workflow_dispatch:
+    inputs:
+      reuse_failed_run:
+        description: Retry failed groups from exact completed full QA run without recompiling
+        default: ''
   push:
     branches: [main]
     paths:
@@ -9,13 +13,40 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
-  android:
+  plan:
+    name: Plan mandatory Android 11 groups
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      apk_run: ${{ steps.plan.outputs.apk_run }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify QA guard and Maven retry policy
+        run: |
+          python3 .github/scripts/test-qa-plan.py
+          bash .github/scripts/test-retry-maven-429.sh
+      - name: Plan full or exact failed groups
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRIOR: ${{ inputs.reuse_failed_run }}
+        run: python3 .github/scripts/qa-plan.py plan
+
+  build:
+    name: Build and package exact QA APKs
+    needs: plan
+    if: ${{ !inputs.reuse_failed_run }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      host: ${{ steps.host.outcome }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -26,21 +57,78 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-36'
       - uses: gradle/actions/wrapper-validation@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
-      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
-        with:
-          cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
-          gradle-home-cache-includes: |
-            caches/modules-2
-      - name: Build
-        run: ./gradlew --no-daemon :app:assembleDebug
-      - name: Run host tests and lint
+      - uses: ./.github/actions/gradle-cache
+      - name: Build app once
+        run: bash .github/scripts/retry-maven-429.sh gradle --no-daemon --console=plain :app:assembleDebug
+      - name: Run all host tests and lint
         id: host
-        continue-on-error: true  # the emulator check runs all the same; the last step fails the job
-        run: ./gradlew --no-daemon :core:testDebugUnitTest :kit:testDebugUnitTest :kit:lintDebug :app:testDebugUnitTest :app:lintDebug --continue
-      - name: Build the app that picks and receives photos in the check
+        continue-on-error: true
+        run: bash .github/scripts/retry-maven-429.sh gradle --no-daemon --console=plain :core:testDebugUnitTest :kit:testDebugUnitTest :kit:lintDebug :app:testDebugUnitTest :app:lintDebug --continue
+      - name: Build picker and receiver fixture once
+        run: bash scripts/pickprobe/build.sh "$RUNNER_TEMP/helper.apk"
+      - name: Generate the original synthetic media fixture once
         run: |
-          bash scripts/pickprobe/build.sh /tmp/probe.apk
           sudo apt-get update -q && sudo apt-get install -y -q python3-pil ffmpeg
+          python3 scripts/flip2-e2e.py --prepare-fixtures "$RUNNER_TEMP/media"
+          (cd "$RUNNER_TEMP/media" && zip -q -r "$RUNNER_TEMP/media.zip" .)
+      - name: Package exact immutable app and fixture APKs and media
+        run: python3 .github/scripts/qa-plan.py package "$GITHUB_SHA" app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/helper.apk" "$RUNNER_TEMP/qa-apks" --media "$RUNNER_TEMP/media.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-apks
+          path: ${{ runner.temp }}/qa-apks
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  host-gate:
+    name: Host tests and lint passed
+    needs: build
+    if: ${{ !inputs.reuse_failed_run }}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: test '${{ needs.build.outputs.host }}' = success
+
+  native:
+    name: Android 11 / ${{ matrix.group }}
+    needs: [plan, build]
+    if: ${{ always() && needs.plan.result == 'success' && ((inputs.reuse_failed_run && needs.build.result == 'skipped') || (!inputs.reuse_failed_run && needs.build.result == 'success')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      GROUP: ${{ matrix.group }}
+      ONLY: ${{ matrix.only }}
+      APK_RUN: ${{ needs.plan.outputs.apk_run }}
+      ANDROID_SERIAL: emulator-5554
+      IMAGE: system-images;android-30;default;x86_64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Download and verify the exact shared APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/qa-apks"
+          gh run download "$APK_RUN" --repo "$GITHUB_REPOSITORY" --name qa-apks --dir "$RUNNER_TEMP/qa-apks"
+          python3 .github/scripts/qa-plan.py verify "$GITHUB_SHA" "$RUNNER_TEMP/qa-apks"
+          mkdir -p app/build/outputs/apk/debug
+          cp "$RUNNER_TEMP/qa-apks/app.apk" app/build/outputs/apk/debug/app-debug.apk
+          mkdir -p "$RUNNER_TEMP/media"
+          unzip -q "$RUNNER_TEMP/qa-apks/media.zip" -d "$RUNNER_TEMP/media"
+          echo "GALLERY_FIXTURES_DIR=$RUNNER_TEMP/media" >> "$GITHUB_ENV"
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: /usr/local/lib/android/sdk/system-images/android-30/default/x86_64
+          key: shomer-android11-aosp-v1-${{ runner.os }}-${{ runner.arch }}
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'platform-tools'
+      - run: sudo apt-get update -q && sudo apt-get install -y -q python3-pil
       - name: Allow runner group to use KVM
         run: |
           sudo chown root:"$(id -gn)" /dev/kvm
@@ -58,16 +146,28 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: |
-            python3 scripts/android-e2e.py; first=$?; python3 scripts/flip2-e2e.py /tmp/probe.apk; second=$?; echo "short check $first, keypad check $second"; test "$first$second" = 00
-      - name: Keep the screenshots and logs
+            if [[ "$GROUP" == short ]]; then python3 scripts/android-e2e.py; else python3 scripts/flip2-e2e.py "$RUNNER_TEMP/qa-apks/helper.apk" "$ONLY"; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        continue-on-error: true  # org artifact storage may be full; the log has a summary too
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        continue-on-error: true
         with:
-          name: emulator-diagnostics
+          name: emulator-diagnostics-${{ matrix.group }}
           path: smoke-out/
           retention-days: 5
           if-no-files-found: ignore
-      - name: Host tests and lint must have passed
-        if: always()
-        run: test "${{ steps.host.outcome }}" = success
+
+  full-qa:
+    name: All mandatory Android 11 groups passed
+    needs: [plan, build, native, host-gate]
+    if: ${{ always() && !inputs.reuse_failed_run }}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: test '${{ needs.plan.result }}' = success && test '${{ needs.build.result }}' = success && test '${{ needs.native.result }}' = success && test '${{ needs.host-gate.result }}' = success
+
+  retest-qa:
+    name: Verified original APKs and failed groups passed
+    needs: [plan, build, native]
+    if: ${{ always() && inputs.reuse_failed_run }}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: test '${{ needs.plan.result }}' = success && test '${{ needs.build.result }}' = skipped && test '${{ needs.native.result }}' = success

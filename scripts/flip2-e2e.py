@@ -4,6 +4,7 @@ one before it failed; the screenshots are in smoke-out/."""
 import hashlib
 import importlib.util
 import io
+import os
 import pathlib
 import re
 import subprocess
@@ -122,19 +123,16 @@ def where(name):
     return next(f"{d}/{name}" for d in (CAMERA, SHOTS, DOWNLOAD, CHAT, MOVIES) if name in ls(d))
 
 
-def fixtures():
-    local = OUT.parent / "fixtures"
-    batches = [  # days ago, folder, name, how many
-        (45, CAMERA, "IMG_A", 80), (12, CAMERA, "IMG_B", 80), (3, CAMERA, "IMG_C", 60),
-        (3, SHOTS, "Screenshot_", 30), (1, DOWNLOAD, "DL_", 25), (1, CHAT, "WA_", 12), (0, CAMERA, "IMG_D", 13),
-    ]
-    adb("root", check=False)
-    time.sleep(3)
-    adb("wait-for-device")
-    adb("shell", "settings", "put", "global", "auto_time", "0")
-    now = int(time.time())
+BATCHES = [  # days ago, folder, name, how many
+    (45, CAMERA, "IMG_A", 80), (12, CAMERA, "IMG_B", 80), (3, CAMERA, "IMG_C", 60),
+    (3, SHOTS, "Screenshot_", 30), (1, DOWNLOAD, "DL_", 25), (1, CHAT, "WA_", 12), (0, CAMERA, "IMG_D", 13),
+]
+
+
+def prepare_fixtures(local):
+    """Generate the exact original media fixture bytes once, without any device."""
     n = 0
-    for days, folder, name, count in batches:
+    for days, folder, name, count in BATCHES:
         here = local / name
         here.mkdir(parents=True, exist_ok=True)
         for i in range(count):
@@ -145,15 +143,37 @@ def fixtures():
             d.rectangle((800, 600, 1200, 900), fill=(240, 220, 40))
             d.line((0, 900, 1200, 0), fill=(255, 255, 255), width=12)
             im.save(here / f"{name}{i:03d}.jpg", quality=80)
+    for i in range(2):
+        clip = local / f"VID_{i}.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc=size=320x240:rate=15:duration={8 + 60 * i}",
+                        "-pix_fmt", "yuv420p", "-threads", "2", str(clip)], check=True, timeout=240)
+
+
+def fixtures():
+    # CI shards use the same SHA-verified fixture bytes. Each fresh emulator
+    # still sets the original relative dates and checks its own MediaStore.
+    prepared = os.environ.get("GALLERY_FIXTURES_DIR")
+    local = pathlib.Path(prepared) if prepared else OUT.parent / "fixtures"
+    if not prepared:
+        prepare_fixtures(local)
+    adb("root", check=False)
+    time.sleep(3)
+    adb("wait-for-device")
+    adb("shell", "settings", "put", "global", "auto_time", "0")
+    now = int(time.time())
+    for days, folder, name, count in BATCHES:
+        here = local / name
+        files = [here / f"{name}{i:03d}.jpg" for i in range(count)]
+        assert all(file.is_file() for file in files), f"Incomplete fixture: {name}"
         adb("shell", "date", f"@{now - days * 86400}")
         adb("shell", f"mkdir -p '{folder}'")
-        subprocess.run(["adb", "push", *map(str, sorted(here.iterdir())), folder], check=True, timeout=240, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+        subprocess.run(["adb", "push", *map(str, files), folder], check=True, timeout=240,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
         if days == 1 and folder == CHAT:
             adb("shell", "mkdir", "-p", MOVIES)
             for i in range(2):
                 clip = local / f"VID_{i}.mp4"
-                subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc=size=320x240:rate=15:duration={8 + 60 * i}",
-                                "-pix_fmt", "yuv420p", "-threads", "2", str(clip)], check=True, timeout=240)
+                assert clip.is_file(), f"Missing fixture: {clip}"
                 adb("push", str(clip), MOVIES)
         subprocess.run(["adb", "shell", "content", "call", "--uri", "content://media", "--method", "scan_volume",
                         "--arg", "external_primary"], check=True, timeout=240, stdout=subprocess.DEVNULL)
@@ -805,6 +825,11 @@ def viewing():
     shows("opened from another app")
 
 
+CHECKS = (grid_and_groups, modern_theme_and_selection, help_page, viewer, crop_on_the_rom,
+          crop_download_plain, edit_and_replace, select_share, select_trash_restore, trash_android_prompt,
+          copy_and_move, select_all, video, picking, viewing)
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     base.settle_media()
@@ -816,9 +841,11 @@ def main():
     adb("shell", "wm", "density", "120")
     fixtures()
     allow_direct(True)
-    for f in (grid_and_groups, modern_theme_and_selection, help_page, viewer, crop_on_the_rom, crop_download_plain, edit_and_replace, select_share,
-              select_trash_restore, trash_android_prompt, copy_and_move, select_all, video, picking, viewing):
-        check(f)
+    selected = sys.argv[2].split(",") if len(sys.argv) > 2 else [f.__name__ for f in CHECKS]
+    assert selected and len(selected) == len(set(selected)) and set(selected) <= {f.__name__ for f in CHECKS}, selected
+    for f in CHECKS:
+        if f.__name__ in selected:
+            check(f)
     if failures:
         print(f"\n{len(failures)} FAILED:", *failures, sep="\n  ")
         sys.exit(1)
@@ -826,4 +853,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) == 3 and sys.argv[1] == "--prepare-fixtures":
+        prepare_fixtures(pathlib.Path(sys.argv[2]))
+    else:
+        main()

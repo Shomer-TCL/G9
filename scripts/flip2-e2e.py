@@ -386,7 +386,7 @@ def modern_theme_and_selection():
     assert card() == selected, (selected, card())
     choose("Settings")
     shows("Settings")
-    key("DPAD_DOWN", "DPAD_DOWN", "DPAD_DOWN")
+    key(*["DPAD_DOWN"] * 5)
     key("DPAD_RIGHT")
     shows("Theme: Shomer Dark")
     modern_chrome("modern-settings-dark", "dark", settings=True)
@@ -853,7 +853,7 @@ def folder_cards():
     key("BACK")
     assert until("return to exact category", selected, 15) == video_card
     key("DPAD_DOWN")
-    assert "WhatsApp Images," in until("spatial down", selected, 15)
+    assert until("spatial down", selected, 15) == nodes[4]
     key("DPAD_UP")
     assert until("spatial up", selected, 15) == video_card
     choose("Settings")

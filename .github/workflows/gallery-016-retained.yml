@@ -1,0 +1,63 @@
+name: Gallery 0.1.6 retained exact theme QA
+on:
+  push:
+    branches: [shulem-gallery-folders-016-retained]
+    paths: ['.github/workflows/gallery-016-retained.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  theme:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ANDROID_SERIAL: emulator-5554
+      IMAGE: system-images;android-30;default;x86_64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Download immutable release APK from original build only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/qa-apks"
+          gh run download 53005051314 --repo "$GITHUB_REPOSITORY" --name qa-apks --dir "$RUNNER_TEMP/qa-apks"
+          python3 .github/scripts/qa-plan.py verify 613d79aad14b28ab9add6b29c9fc6c31036682c2 "$RUNNER_TEMP/qa-apks"
+          echo 'c18130bf4e1b0688db1d84eebb05b956ed2b7e7a15f6acf86ee5e112e9364a65  '"$RUNNER_TEMP/qa-apks/app.apk" | sha256sum --check
+          mkdir -p app/build/outputs/apk/debug "$RUNNER_TEMP/media"
+          cp "$RUNNER_TEMP/qa-apks/app.apk" app/build/outputs/apk/debug/app-debug.apk
+          unzip -q "$RUNNER_TEMP/qa-apks/media.zip" -d "$RUNNER_TEMP/media"
+          echo "GALLERY_FIXTURES_DIR=$RUNNER_TEMP/media" >> "$GITHUB_ENV"
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: /usr/local/lib/android/sdk/system-images/android-30/default/x86_64
+          key: shomer-android11-aosp-v1-${{ runner.os }}-${{ runner.arch }}
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'platform-tools'
+      - run: sudo apt-get update -q && sudo apt-get install -y -q python3-pil
+      - name: Allow runner group to use KVM
+        run: |
+          sudo chown root:"$(id -gn)" /dev/kvm
+          sudo chmod 0660 /dev/kvm
+      - name: Free runner disk for emulator
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY/CodeQL"; df -h /
+      - name: Test retained release APK without rebuilding
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 30
+          arch: x86_64
+          target: default
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: python3 scripts/flip2-e2e.py "$RUNNER_TEMP/qa-apks/helper.apk" modern_theme_and_selection
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        continue-on-error: true
+        with:
+          name: retained-gallery-theme-diagnostics
+          path: smoke-out/
+          retention-days: 5
+          if-no-files-found: ignore

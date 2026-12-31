@@ -104,6 +104,7 @@ open class BrowseActivity : NineActivity() {
         folders = scope == Scope.All && pick == null && Prefs.folderCards(this)
         density = Prefs.folderDensity(this)
         folderSelection = savedInstanceState?.getString("folder_selection")
+        if (scope is Scope.Category) viewerReturn.set(savedInstanceState?.getLong("category_media_selection", 0L))
         selecting = pick?.multiple == true
         val cardSide = gridCardSide(resources.displayMetrics.widthPixels, dp(GRID_GUTTER_DP), dp(GRID_GAP_DP))
         val corner = dp(GRID_CORNER_DP).toFloat()
@@ -227,6 +228,7 @@ open class BrowseActivity : NineActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("folder_selection", folderSelection)
+        if (scope is Scope.Category) outState.putLong("category_media_selection", selectedItem()?.id ?: 0L)
         super.onSaveInstanceState(outState)
     }
 
@@ -354,7 +356,8 @@ open class BrowseActivity : NineActivity() {
 
     private fun openCategory() {
         categoryView.selected()?.let {
-            startActivity(intentFor(this, Scope.Category(it.name, mayBeLimited)))
+            // The launcher is singleTop; use a distinct private component for a real Back stack.
+            startActivity(Scope.Category(it.name, mayBeLimited).putInto(Intent(this, CategoryActivity::class.java)))
         }
     }
 

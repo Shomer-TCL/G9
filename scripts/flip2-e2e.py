@@ -844,6 +844,12 @@ def folder_cards():
     video_card = until("Videos selected", lambda: selected() if "Videos," in (selected() or "") else None, 15)
     key("DPAD_CENTER")
     assert card()[1].startswith("video"), card()
+    stack = adb("shell", "dumpsys", "activity", "activities")
+    assert any("ResumedActivity" in line and ".CategoryActivity" in line for line in stack.splitlines()), stack
+    key("DPAD_CENTER")
+    shows("1 of ")
+    key("BACK")
+    assert card()[1].startswith("video")
     key("BACK")
     assert until("return to exact category", selected, 15) == video_card
     key("DPAD_DOWN")
@@ -897,7 +903,7 @@ def folder_cards():
     # Reduce to four original categories by removing only generated files.
     for i in range(5):
         adb("shell", "rm", "-f", f"/sdcard/Pictures/G9CardFixture{i}/synthetic.jpg")
-    adb("shell", "rm", "-f", *[CHAT + f"/WA_{i:03d}.jpg" for i in range(12)])
+    adb("shell", f"rm -f '{CHAT}'/WA_*.jpg")
     adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", "external_primary")
     until("four categories automatically enlarge", lambda: "2 columns, page 1 of 1" in (selected() or ""), 45)
     shot("folders-adaptive-4")

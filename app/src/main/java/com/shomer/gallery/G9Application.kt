@@ -30,8 +30,9 @@ private val g9App = NineApp(
             id = "",
             name = "Gallery",
             introText = """
-                Gallery shows the photos and videos on this phone as cards, three across. Based on
-                G9 ("Gallery on 9 keys").
+                Gallery opens with category cards. The arrows move between them and OK opens a category.
+                Set four or nine cards per screen in Settings; four or fewer categories always use
+                the large cards. The old All media view is available from Menu or Settings. Based on G9.
 
                 The arrows move, OK opens, the left soft key is the menu and the right one goes
                 back. The names above the soft keys say what they do on each screen. Everything
@@ -55,7 +56,11 @@ private val g9App = NineApp(
                 KeyHelp("— Everywhere —", ""),
                 KeyHelp("Left soft key", "Menu."),
                 KeyHelp("Right soft key / Back", "Go back."),
-                KeyHelp("— Cards —", ""),
+                KeyHelp("— Folders —", ""),
+                KeyHelp("Arrows", "Move between category cards."),
+                KeyHelp("OK", "Open category."),
+                KeyHelp("7 / 9", "Previous / next page."),
+                KeyHelp("— Media cards —", ""),
                 KeyHelp("Arrows", "Move."),
                 KeyHelp("OK", "Open. Hold: select several."),
                 KeyHelp("1 / 3", "Previous / next section."),

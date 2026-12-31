@@ -17,6 +17,22 @@ class SettingsActivity : NineSettingsActivity() {
                 render = { it?.label.orEmpty() },
             )
         }
+        screen.section("Gallery layout") {
+            toggle(
+                label = "Gallery view",
+                get = { Prefs.folderCards(this@SettingsActivity) },
+                set = { Prefs.setFolderCards(this@SettingsActivity, it) },
+                on = "Folders",
+                off = "All media",
+            )
+            choice(
+                label = "Folder cards",
+                options = { Prefs.FOLDER_DENSITIES },
+                get = { Prefs.folderDensity(this@SettingsActivity) },
+                set = { it?.let { n -> Prefs.setFolderDensity(this@SettingsActivity, n) } },
+                render = { "$it per screen" },
+            )
+        }
         screen.section("Videos") {
             toggle(
                 label = "Play on open",

@@ -191,6 +191,8 @@ def main():
                                               "--projection", "_id:media_type:_data:is_pending", check=False)[-1500:])
         print("leave to read:", adb("shell", f"appops get {PACKAGE}; dumpsys package {PACKAGE} | grep -i storage", check=False)[-1500:])
         raise
+    key("DPAD_CENTER")  # default category -> old media grid
+    until("category member ready", lambda: any(", photo" in n.get("content-desc", "") for n in ui().iter("node")))
     key("DPAD_CENTER")
 
     def viewing():

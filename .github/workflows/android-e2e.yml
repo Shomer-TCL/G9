@@ -7,9 +7,11 @@ on:
         description: Retry failed groups from exact completed full QA run; reviewed host-fixture repair also reruns host checks
         default: ''
   push:
-    branches: [main]
+    branches: [main, 'shulem-gallery-folders-016']
     paths:
       - '.github/workflows/android-e2e.yml'
+      - 'app/**'
+      - 'scripts/**'
 
 permissions:
   contents: read
@@ -64,7 +66,7 @@ jobs:
       - uses: gradle/actions/wrapper-validation@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
       - uses: ./.github/actions/gradle-cache
       - name: Build app once
-        run: bash .github/scripts/retry-maven-429.sh gradle --no-daemon --console=plain :app:assembleDebug
+        run: bash .github/scripts/retry-maven-429.sh gradle --no-daemon --console=plain :app:assembleRelease
       - name: Run all host tests and lint
         id: host
         continue-on-error: true
@@ -77,7 +79,7 @@ jobs:
           python3 scripts/flip2-e2e.py --prepare-fixtures "$RUNNER_TEMP/media"
           (cd "$RUNNER_TEMP/media" && zip -q -r "$RUNNER_TEMP/media.zip" .)
       - name: Package exact immutable app and fixture APKs and media
-        run: python3 .github/scripts/qa-plan.py package "$GITHUB_SHA" app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/helper.apk" "$RUNNER_TEMP/qa-apks" --media "$RUNNER_TEMP/media.zip"
+        run: python3 .github/scripts/qa-plan.py package "$GITHUB_SHA" app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/helper.apk" "$RUNNER_TEMP/qa-apks" --media "$RUNNER_TEMP/media.zip"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: qa-apks

@@ -20,7 +20,7 @@ class QaPlanTest(unittest.TestCase):
         self.rows = qa.matrix(self.groups, self.source)
 
     def test_inventory_and_baseline_dependencies(self):
-        self.assertEqual(len(self.rows), 7 if qa.GALLERY else 9)
+        self.assertEqual(len(self.rows), 8 if qa.GALLERY else 9)
         self.assertEqual(len({r["group"] for r in self.rows}), len(self.rows))
         if not qa.GALLERY:
             for row in self.rows:

@@ -26,6 +26,21 @@ object Prefs {
         NinePrefs.of(context).edit().putInt(KEY_SLIDESHOW, value).apply()
     }
 
+    private const val KEY_FOLDERS = "folder_cards"
+    private const val KEY_DENSITY = "folder_density"
+    val FOLDER_DENSITIES = listOf(4, 9)
+
+    fun folderCards(context: Context): Boolean = NinePrefs.of(context).getBoolean(KEY_FOLDERS, true)
+    fun setFolderCards(context: Context, value: Boolean) {
+        NinePrefs.of(context).edit().putBoolean(KEY_FOLDERS, value).apply()
+    }
+
+    fun folderDensity(context: Context): Int =
+        NinePrefs.of(context).getInt(KEY_DENSITY, 9).takeIf { it in FOLDER_DENSITIES } ?: 9
+    fun setFolderDensity(context: Context, value: Int) {
+        if (value in FOLDER_DENSITIES) NinePrefs.of(context).edit().putInt(KEY_DENSITY, value).apply()
+    }
+
     private const val KEY_GROUP = "group_by"
 
     /** How the cards are put in sections, everywhere in the gallery. */

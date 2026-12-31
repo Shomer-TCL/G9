@@ -74,6 +74,17 @@ open class BrowseActivity : NineActivity() {
     private lateinit var subtitle: TextView
     private lateinit var status: TextView
     private lateinit var gridView: MediaGridView
+    private lateinit var categoryView: CategoryCardsView
+    private var categories: List<CategoryCard> = emptyList()
+    private var folderSelection: String? = null
+    private var folders = false
+    private var density = 9
+    private val categoryThumbsDelegate = lazy {
+        ThumbnailLoader(this, resources.displayMetrics.widthPixels / 2, cacheSize = 27, windowRows = 10) {
+            if (folders) categoryView.redraw()
+        }
+    }
+    private val categoryThumbs by categoryThumbsDelegate
     private lateinit var hintBar: HintBar
     private lateinit var menuSheet: MenuSheet
     private lateinit var permissionScreen: PermissionScreen
@@ -90,6 +101,9 @@ open class BrowseActivity : NineActivity() {
         super.onCreate(savedInstanceState)
         scope = Scope.from(intent)
         group = Prefs.group(this)
+        folders = scope == Scope.All && pick == null && Prefs.folderCards(this)
+        density = Prefs.folderDensity(this)
+        folderSelection = savedInstanceState?.getString("folder_selection")
         selecting = pick?.multiple == true
         val cardSide = gridCardSide(resources.displayMetrics.widthPixels, dp(GRID_GUTTER_DP), dp(GRID_GAP_DP))
         val corner = dp(GRID_CORNER_DP).toFloat()
@@ -124,6 +138,13 @@ open class BrowseActivity : NineActivity() {
             }
             isMarked = marks::isMarked
         }
+        categoryView = CategoryCardsView(this).apply {
+            preview = { categoryThumbs.get(it) }
+            onOpen = { index ->
+                moveCategory(index)
+                openCategory()
+            }
+        }
         status = TextView(this).apply {
             textSize = 14f
             gravity = Gravity.CENTER
@@ -146,6 +167,7 @@ open class BrowseActivity : NineActivity() {
         }
         val gridArea = FrameLayout(this).apply {
             addView(gridView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(categoryView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(status, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         val column = LinearLayout(this).apply {
@@ -174,8 +196,20 @@ open class BrowseActivity : NineActivity() {
             return
         }
         permissionScreen.hide()
-        // Changed in Settings, or in a folder opened from here.
+        // Changed in Settings, or in a category opened from here.
+        val nextFolders = scope == Scope.All && pick == null && Prefs.folderCards(this)
+        val nextDensity = Prefs.folderDensity(this)
+        if (folders != nextFolders || density != nextDensity) {
+            folders = nextFolders
+            density = nextDensity
+            if (folders) {
+                marks.clear()
+                selecting = false
+                showCategories()
+            } else layOut(selectedItem()?.id)
+        }
         if (group != Prefs.group(this)) regroup(Prefs.group(this))
+        render()
         watcher.start()
         reloader.request()
     }
@@ -185,6 +219,15 @@ open class BrowseActivity : NineActivity() {
         thumbs.clear()
         gridView.updateTypography()
         gridView.refresh()
+        if (folders) {
+            categoryThumbs.clear()
+            categoryView.redraw()
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("folder_selection", folderSelection)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onPause() {
@@ -208,6 +251,7 @@ open class BrowseActivity : NineActivity() {
         writeApproval.destroy()
         super.onDestroy()
         thumbs.close()
+        if (categoryThumbsDelegate.isInitialized()) categoryThumbs.close()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -248,7 +292,13 @@ open class BrowseActivity : NineActivity() {
         items = emptyList()
         rows = emptyList()
         byId = emptyMap()
+        categories = emptyList()
+        if (categoryThumbsDelegate.isInitialized()) {
+            categoryThumbs.rowOf = emptyMap()
+            categoryThumbs.clear()
+        }
         stopSelecting()
+        categoryView.show(emptyList(), density, folderSelection, false)
         thumbs.rowOf = emptyMap()
         thumbs.clear()
         loaded = unavailable
@@ -270,14 +320,48 @@ open class BrowseActivity : NineActivity() {
             return
         }
         readUnavailable = false
-        mayBeLimited = galleryMayBeLimited(read.size, scope.queryLimit)
+        mayBeLimited = galleryMayBeLimited(read.size, scope.queryLimit) ||
+            (scope as? Scope.Category)?.recentLimited == true
         items = pick?.let { wanted -> read.filter { wanted.accepts(it.mimeType) } } ?: read
         byId = items.associateBy { it.id }
         marks.retainAll(byId.keys)
         val oldSelection = selectedItem()?.id
-        layOut(viewerReturn.resolve(reloader.isStale, oldSelection, byId.keys))
+        if (folders) showCategories()
+        else layOut(viewerReturn.resolve(reloader.isStale, oldSelection, byId.keys))
         if (oldSelection != selectedItem()?.id) okHold.cancel()
         loaded = true
+        render()
+    }
+
+    private fun showCategories() {
+        categories = categoryCards(items)
+        categoryThumbs.rowOf = categories.mapIndexed { index, card -> card.newest.id to index }.toMap()
+        val target = categories.indexOfFirst { it.name == folderSelection }
+        categoryThumbs.focusRow = if (target >= 0) target else categoryView.selectedIndex.coerceAtLeast(0)
+        categoryView.show(categories, density, folderSelection, mayBeLimited)
+        folderSelection = categoryView.selected()?.name
+        categoryThumbs.focusRow = categoryView.selectedIndex.coerceAtLeast(0)
+    }
+
+    private fun moveCategory(index: Int) {
+        if (index == categoryView.selectedIndex) return
+        hintBar.hush()
+        categoryThumbs.focusRow = index.coerceAtLeast(0)
+        categoryView.select(index)
+        folderSelection = categoryView.selected()?.name
+        render()
+    }
+
+    private fun openCategory() {
+        categoryView.selected()?.let {
+            startActivity(intentFor(this, Scope.Category(it.name, mayBeLimited)))
+        }
+    }
+
+    private fun changeGalleryView(showFolders: Boolean) {
+        Prefs.setFolderCards(this, showFolders)
+        folders = showFolders
+        if (folders) showCategories() else layOut(selectedItem()?.id)
         render()
     }
 
@@ -299,7 +383,7 @@ open class BrowseActivity : NineActivity() {
 
     private fun regroup(next: GalleryGroup) {
         group = next
-        layOut(selectedItem()?.id)
+        if (!folders) layOut(selectedItem()?.id)
         render()
     }
 
@@ -316,6 +400,21 @@ open class BrowseActivity : NineActivity() {
         if (selecting) marks.resolve(byId) else listOfNotNull(selectedItem())
 
     private fun render() {
+        gridView.visibility = if (folders) View.GONE else View.VISIBLE
+        categoryView.visibility = if (folders) View.VISIBLE else View.GONE
+        if (folders) {
+            title.text = "Folders"
+            val nav = categoryView.navigation
+            subtitle.text = if (!loaded || readUnavailable || categories.isEmpty()) "" else
+                "${categories.size} · ${nav.page(categoryView.selectedIndex) + 1}/${nav.pages}"
+            val readStatus = galleryBrowseStatus(loaded, categories.isNotEmpty(), readUnavailable, false)
+            status.text = readStatus.orEmpty()
+            status.visibility = if (readStatus == null) View.GONE else View.VISIBLE
+            hintBar.setText("")
+            if (permissionScreen.visibility != View.VISIBLE)
+                hintBar.setSoftKeys("Menu", if (categoryView.selected() == null) "" else "Open", if (isTaskRoot) "Exit" else "Back")
+            return
+        }
         thumbs.focusRow = gridView.selectedIndex.coerceAtLeast(0)
         gridView.selecting = selecting
         title.text = when {
@@ -368,6 +467,7 @@ open class BrowseActivity : NineActivity() {
         if (permissionScreen.handleKeyDown(keyCode)) return true
         if (menuSheet.handleKeyDown(keyCode, event)) return true
         if (renameBox.isOpen) return super.onKeyDown(keyCode, event)
+        if (folders) return categoryKeyDown(keyCode, event)
         if (isOk(keyCode)) {
             // OK opens or ticks on release (onKeyUp); held, it starts picking several with this
             // card, and once that is on (or another app wants just one) it opens the menu.
@@ -413,6 +513,10 @@ open class BrowseActivity : NineActivity() {
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         if (!isOk(keyCode)) return super.onKeyUp(keyCode, event)
         if (okHold.up(event) && !menuSheet.isShowing && !renameBox.isOpen) {
+            if (folders) {
+                openCategory()
+                return true
+            }
             selectedItem()?.let {
                 when {
                     selecting -> tick()
@@ -421,6 +525,29 @@ open class BrowseActivity : NineActivity() {
                 }
             }
             render()
+        }
+        return true
+    }
+
+    private fun categoryKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (isOk(keyCode)) {
+            if (okHold.down(event)) openMenu()
+            return true
+        }
+        val at = categoryView.selectedIndex
+        val nav = categoryView.navigation
+        val first = event.repeatCount == 0
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> moveCategory(nav.horizontal(at, -1))
+            KeyEvent.KEYCODE_DPAD_RIGHT -> moveCategory(nav.horizontal(at, 1))
+            KeyEvent.KEYCODE_DPAD_UP -> moveCategory(nav.vertical(at, -1))
+            KeyEvent.KEYCODE_DPAD_DOWN -> moveCategory(nav.vertical(at, 1))
+            KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_1 -> moveCategory(nav.pageMove(at, -1))
+            KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_3 -> moveCategory(nav.pageMove(at, 1))
+            KeyEvent.KEYCODE_2 -> if (first) openFolders()
+            KeyEvent.KEYCODE_MENU -> if (first) openMenu()
+            KeyEvent.KEYCODE_BACK -> if (first) finish()
+            else -> return super.onKeyDown(keyCode, event)
         }
         return true
     }
@@ -558,6 +685,18 @@ open class BrowseActivity : NineActivity() {
     private fun openMenu() {
         fileMenu.cancelFolderRequest()
         val rows = mutableListOf<MenuItem>()
+        if (folders) {
+            if (categoryView.selected() != null) rows += MenuItem("Open", key = "OK") { openCategory() }
+            rows += MenuItem("All media") { changeGalleryView(false) }
+            rows += MenuItem("Folders and trash", key = "2") { openFolders() }
+            if (GalleryStore.hasPartialAccess(this)) rows += MenuItem("Choose which photos Gallery sees") {
+                requestPermissions(GalleryStore.PERMISSIONS, REQUEST_MEDIA)
+            }
+            rows += MenuItem("Shortcuts") { openShortcuts() }
+            rows += MenuItem("Settings") { openNineSettings() }
+            menuSheet.show(rows)
+            return
+        }
         val item = selectedItem()
         when {
             pick != null -> pickRows(rows, item)
@@ -565,6 +704,7 @@ open class BrowseActivity : NineActivity() {
             item != null -> cardRows(rows, item)
         }
         if (items.isNotEmpty()) rows += MenuItem("Group by: ${group.label}…", key = "*") { chooseGroup() }
+        if (pick == null && scope == Scope.All && !selecting) rows += MenuItem("Folder cards") { changeGalleryView(true) }
         if (pick == null && scope != Scope.Trash) rows += MenuItem("Folders and trash", key = "2") { openFolders() }
         if (GalleryStore.hasPartialAccess(this)) {
             rows += MenuItem("Choose which photos Gallery sees") { requestPermissions(GalleryStore.PERMISSIONS, REQUEST_MEDIA) }

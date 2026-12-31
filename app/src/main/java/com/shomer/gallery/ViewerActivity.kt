@@ -296,7 +296,8 @@ class ViewerActivity : NineActivity() {
                     return@post
                 }
                 items = inGridOrder(loaded)
-                loadedListMayBeLimited = galleryMayBeLimited(loaded.size, listScope.queryLimit)
+                loadedListMayBeLimited = galleryMayBeLimited(loaded.size, listScope.queryLimit) ||
+                    (listScope as? Scope.Category)?.recentLimited == true
                 val at = items.indexOfFirst { it.id == itemId }
                 if (at < 0) {
                     showStatus(missingGalleryItemStatus(loadedListMayBeLimited))
@@ -831,7 +832,8 @@ class ViewerActivity : NineActivity() {
                     showLibraryUnavailable()
                     return@post
                 }
-                loadedListMayBeLimited = galleryMayBeLimited(loaded.size, listScope.queryLimit)
+                loadedListMayBeLimited = galleryMayBeLimited(loaded.size, listScope.queryLimit) ||
+                    (listScope as? Scope.Category)?.recentLimited == true
                 val ordered = inGridOrder(loaded)
                 val at = ordered.indexOfFirst { it.id == current.id }
                 if (at >= 0) {

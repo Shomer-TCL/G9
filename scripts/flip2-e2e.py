@@ -213,6 +213,9 @@ def home(keep=False):
     key("WAKEUP")
     fresh(keep)
     adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.BrowseActivity")
+    if not keep:
+        shows("Folders")
+        choose("All media")
     return card()
 
 
@@ -362,10 +365,10 @@ def modern_theme_and_selection():
     selected = card()
     assert selected[0] != first[0], (first, selected)
     # Official Actions menu -> Settings (not a test-only launch or direct
-    # SharedPreferences write). The first three rows are Gallery settings.
+    # SharedPreferences write). The first five rows are Gallery settings.
     choose("Settings")
     shows("Settings")
-    key("DPAD_DOWN", "DPAD_DOWN", "DPAD_DOWN")
+    key(*["DPAD_DOWN"] * 5)
     shows("Theme: Follow system")
     key("DPAD_RIGHT")
     shows("Theme: Shomer Light")
@@ -423,7 +426,7 @@ def help_page():
     shot("shortcuts-1")
     wanted = {"Group by type, day, week, month, none.", "Select several.", "Tick or untick. Hold OK: menu.", "Zoom in / out.",
               "Bigger / smaller box.", "Save a copy.", "Cancel."}
-    for page in range(2, 40):
+    for page in range(2, 50):
         wanted -= set(texts())
         if not wanted:
             break
@@ -825,7 +828,83 @@ def viewing():
     shows("opened from another app")
 
 
-CHECKS = (grid_and_groups, modern_theme_and_selection, help_page, viewer, crop_on_the_rom,
+def folder_cards():
+    """Default 9-density, true original sections, two-way keypad pages, folder/viewer return and saved all-media preference."""
+    def selected():
+        return next((n.get("content-desc") for n in ui().iter("node")
+                     if n.get("selected") == "true" and n.get("content-desc","").startswith("Folder card:")), None)
+    fresh()
+    adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.BrowseActivity")
+    first = until("default folder selection", selected, 30)
+    assert "Pictures," in first and "3 columns, page 1 of 1" in first, first
+    shot("folders-default-9")
+    nodes = [n.get("content-desc","") for n in ui().iter("node") if n.get("content-desc","").startswith("Folder card:")]
+    assert len(nodes) == 5 and all(any(name in n for n in nodes) for name in ("Pictures,","Videos,","Screenshots,","Download,","WhatsApp Images,")), nodes
+    key("DPAD_RIGHT")
+    video_card = until("Videos selected", lambda: selected() if "Videos," in (selected() or "") else None, 15)
+    key("DPAD_CENTER")
+    assert card()[1].startswith("video"), card()
+    key("BACK")
+    assert until("return to exact category", selected, 15) == video_card
+    key("DPAD_DOWN")
+    assert "WhatsApp Images," in until("spatial down", selected, 15)
+    key("DPAD_UP")
+    assert until("spatial up", selected, 15) == video_card
+    choose("Settings")
+    shows("Gallery view: Folders")
+    key("DPAD_DOWN","DPAD_DOWN")
+    shows("Folder cards: 9 per screen")
+    key("DPAD_LEFT")
+    shows("Folder cards: 4 per screen")
+    key("BACK")
+    assert "2 columns, page 1 of 2" in until("four-card view", selected, 15)
+    shot("folders-4-page1")
+    key("9")
+    assert "2 columns, page 2 of 2" in until("next page", selected, 15)
+    shot("folders-4-page2")
+    key("7")
+    assert "page 1 of 2" in until("previous page", selected, 15)
+    choose("All media")
+    assert card()[1] == "photo"
+    fresh(keep=True)
+    adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.BrowseActivity")
+    assert card()[1] == "photo"
+    choose("Folder cards")
+    assert "2 columns" in until("return to folders", selected, 15)
+    # Use only this isolated emulator's synthetic fixtures to test real
+    # category counts changing while the gallery is open.
+    choose("Settings")
+    key("DPAD_DOWN","DPAD_DOWN")
+    key("DPAD_RIGHT")
+    shows("Folder cards: 9 per screen")
+    key("BACK")
+    for i in range(5):
+        dest = f"/sdcard/Pictures/G9CardFixture{i}"
+        adb("shell", "mkdir", "-p", dest)
+        adb("shell", "cp", CAMERA + "/IMG_A000.jpg", dest + "/synthetic.jpg")
+        if i in (3, 4):
+            adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", "external_primary")
+            expected = "page 1 of 1" if i == 3 else "page 1 of 2"
+            until(f"added {i+1} categories", lambda: any(
+                n.get("content-desc","").startswith("Folder card:") and expected in n.get("content-desc","")
+                for n in ui().iter("node")) and len([n for n in ui().iter("node") if n.get("content-desc","").startswith("Folder card:")]) == 9, 45)
+    shot("folders-ten-page1")
+    key("9")
+    assert "page 2 of 2" in until("tenth category selected", selected, 15)
+    shot("folders-ten-page2")
+    key("7")
+    assert "page 1 of 2" in until("tenth category return", selected, 15)
+    # Reduce to four original categories by removing only generated files.
+    for i in range(5):
+        adb("shell", "rm", "-f", f"/sdcard/Pictures/G9CardFixture{i}/synthetic.jpg")
+    adb("shell", "rm", "-f", *[CHAT + f"/WA_{i:03d}.jpg" for i in range(12)])
+    adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", "external_primary")
+    until("four categories automatically enlarge", lambda: "2 columns, page 1 of 1" in (selected() or ""), 45)
+    shot("folders-adaptive-4")
+
+
+
+CHECKS = (folder_cards, grid_and_groups, modern_theme_and_selection, help_page, viewer, crop_on_the_rom,
           crop_download_plain, edit_and_replace, select_share, select_trash_restore, trash_android_prompt,
           copy_and_move, select_all, video, picking, viewing)
 

@@ -51,6 +51,7 @@ def inventory():
         groups = {
             "short": [],
             "grid": ["grid_and_groups"],
+            "folders": ["folder_cards"],
             "theme": ["modern_theme_and_selection", "help_page"],
             "viewer-edit": ["viewer", "crop_on_the_rom", "crop_download_plain", "edit_and_replace"],
             "sharing": ["select_share"],

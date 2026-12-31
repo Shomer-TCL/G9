@@ -859,15 +859,6 @@ def folder_cards():
     assert len([line for line in stack.splitlines() if "Hist #" in line and ".BrowseActivity" in line]) == 1, stack
     key("BACK")
     until("return to exact category", lambda: selected() == video_card, 15)
-    # Rotation recreates the root Activity: selection is saved by category name.
-    try:
-        adb("shell", "wm", "user-rotation", "lock", "1")
-        until("landscape recreation", lambda: ui().get("rotation") == "1", 20)
-        until("category selection survives rotation", lambda: selected() == video_card, 20)
-    finally:
-        adb("shell", "wm", "user-rotation", "lock", "0")
-    until("portrait recreation", lambda: ui().get("rotation") == "0", 20)
-    until("category selection survives return to portrait", lambda: selected() == video_card, 20)
     key("DPAD_DOWN")
     until("spatial down", lambda: selected() == nodes[4], 15)
     key("DPAD_UP")
@@ -923,6 +914,19 @@ def folder_cards():
     adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", "external_primary")
     until("four categories automatically enlarge", lambda: "2 columns, page 1 of 1" in (selected() or ""), 45)
     shot("folders-adaptive-4")
+    # API 30 has rotation settings, rather than the newer wm user-rotation command.
+    # Run this after all primary 4/9 and paging assertions.
+    before_rotation = selected()
+    adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
+    try:
+        adb("shell", "settings", "put", "system", "user_rotation", "1")
+        until("landscape recreation", lambda: ui().get("rotation") == "1", 20)
+        until("category selection survives rotation", lambda: selected() == before_rotation, 20)
+    finally:
+        adb("shell", "settings", "put", "system", "user_rotation", "0")
+    until("portrait recreation", lambda: ui().get("rotation") == "0", 20)
+    until("category selection survives return to portrait", lambda: selected() == before_rotation, 20)
+
     # Separate test-only fixture media, never app-owned or personal files.
     for folder, pattern in ((CAMERA, "IMG_*.jpg"), (SHOTS, "Screenshot_*.jpg"), (DOWNLOAD, "DL_*.jpg")):
         adb("shell", f"rm -f '{folder}'/{pattern}")

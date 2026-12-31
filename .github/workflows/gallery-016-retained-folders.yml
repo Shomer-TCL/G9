@@ -1,3 +1,4 @@
+# Rotation fixture corrected for API 30; same exact artifact.
 name: Gallery 0.1.6 retained exact folders QA
 on:
   push:

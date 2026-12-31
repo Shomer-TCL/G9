@@ -846,16 +846,32 @@ def folder_cards():
     assert card()[1].startswith("video"), card()
     stack = adb("shell", "dumpsys", "activity", "activities")
     assert any("ResumedActivity" in line and ".CategoryActivity" in line for line in stack.splitlines()), stack
+    chosen_video = card()
     key("DPAD_CENTER")
-    shows("1 of ")
+    until("actual video viewer", lambda: any("ResumedActivity" in line and ".ViewerActivity" in line
+             for line in adb("shell","dumpsys","activity","activities").splitlines()), 15)
+    shows(" / ")
+    until("video Play/Pause control", lambda: any(t in ("Play", "Pause") for t in texts()), 15)
     key("BACK")
-    assert card()[1].startswith("video")
+    assert card() == chosen_video, (card(), chosen_video)
+    # The scoped viewer and root must each have just one stack entry.
+    stack = adb("shell","dumpsys","activity","activities")
+    assert len([line for line in stack.splitlines() if "Hist #" in line and ".BrowseActivity" in line]) == 1, stack
     key("BACK")
-    assert until("return to exact category", selected, 15) == video_card
+    until("return to exact category", lambda: selected() == video_card, 15)
+    # Rotation recreates the root Activity: selection is saved by category name.
+    try:
+        adb("shell", "wm", "user-rotation", "lock", "1")
+        until("landscape recreation", lambda: ui().get("rotation") == "1", 20)
+        until("category selection survives rotation", lambda: selected() == video_card, 20)
+    finally:
+        adb("shell", "wm", "user-rotation", "lock", "0")
+    until("portrait recreation", lambda: ui().get("rotation") == "0", 20)
+    until("category selection survives return to portrait", lambda: selected() == video_card, 20)
     key("DPAD_DOWN")
-    assert until("spatial down", selected, 15) == nodes[4]
+    until("spatial down", lambda: selected() == nodes[4], 15)
     key("DPAD_UP")
-    assert until("spatial up", selected, 15) == video_card
+    until("spatial up", lambda: selected() == video_card, 15)
     choose("Settings")
     shows("Gallery view: Folders")
     key("DPAD_DOWN","DPAD_DOWN")
@@ -907,6 +923,18 @@ def folder_cards():
     adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", "external_primary")
     until("four categories automatically enlarge", lambda: "2 columns, page 1 of 1" in (selected() or ""), 45)
     shot("folders-adaptive-4")
+    # Separate test-only fixture media, never app-owned or personal files.
+    for folder, pattern in ((CAMERA, "IMG_*.jpg"), (SHOTS, "Screenshot_*.jpg"), (DOWNLOAD, "DL_*.jpg")):
+        adb("shell", f"rm -f '{folder}'/{pattern}")
+    adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", "external_primary")
+    until("one category", lambda: "Videos, 2 items, 2 columns, page 1 of 1" in (selected() or "") and
+          len([n for n in ui().iter("node") if n.get("content-desc","").startswith("Folder card:")]) == 1, 45)
+    shot("folders-adaptive-1")
+    adb("shell", f"rm -f '{MOVIES}'/VID_*.mp4")
+    adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", "external_primary")
+    shows("No photos or videos here", seconds=45)
+    assert selected() is None
+    shot("folders-empty")
 
 
 
